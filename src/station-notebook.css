@@ -1,0 +1,19 @@
+.station-book .press-header{background:linear-gradient(120deg,#2c4848,#24403b)}
+.station-book canvas{display:block;width:100%;max-width:410px;height:auto;margin:10px auto 0;border:4px solid #e8dcc5;box-shadow:0 3px 4px #0f191944}
+.station-book .brief button:disabled{opacity:.52}
+.station-book .brief footer{margin-top:9px}
+.station-book .brief:has(canvas) p{font:italic 17px/1.39 Georgia,serif;color:#fedfae}
+.station-book [data-train] span{font-variant-numeric:tabular-nums}
+.station-book [data-stamps]{color:#ffe5ad}
+.stamp-book canvas{display:block;width:100%;height:auto;margin:8px auto;border-radius:4px;box-shadow:0 3px 4px #0f1919aa}
+.stamp-book button:disabled{opacity:.52}
+.stamp-book [data-turn],.stamp-book [data-platform]{background:#e5b16b;color:#1c1b19}
+.stamp-book p{margin:0 0 7px}
+@media(max-height:430px){
+  .stamp-book canvas{max-width:min(410px,100dvh);margin:3px auto}
+  .stamp-book{gap:4px}
+  .stamp-book p{margin:0 0 3px;font-size:13px;line-height:1.2}
+}
+@media(max-width:440px){
+  .station-book .press-tabs{flex-wrap:wrap}
+}

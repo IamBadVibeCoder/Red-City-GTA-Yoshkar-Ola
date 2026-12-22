@@ -1,0 +1,155 @@
+body:has(#dialogs .order-card) #hint,#hint:empty{display:none}
+.order-card{--good:#81e7ba;--toast:#ffd68f;--isle:#ffffff09;display:grid;gap:11px}
+.order-card :is(.order-status,.order-info,.order-buttons,.order-tabs,.order-status>*,.order-items small,.order-items b){display:flex;align-items:center;gap:7px}
+.order-status{height:27px;font-size:15px}
+.order-status b,.order-items b,.order-info b,.order-progress{color:var(--good)}
+.order-status span{color:#d7dae0;font-weight:650;margin-left:12px}
+.order-status strong,.order-info b,.order-items b{margin-left:auto}
+.order-status strong{font-weight:800}
+.order-card button{min-height:44px;border-radius:7px;font-size:15px;font-weight:790;background:var(--isle)}
+.order-tabs{background:#080b1080;padding:3px;border-radius:8px}
+.order-tabs button{flex:1;background:none;min-height:38px}
+.order-tabs button[aria-pressed=true]{background:#394654}
+.order-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.order-items button{border:1.5px solid #ffffff0d;gap:7px;min-height:86px;padding:7px;text-align:left;letter-spacing:-.02em;line-height:1.16}
+.order-items button[aria-pressed=true]{background:#fcb45016;border-color:#ffc874}
+.order-items button>span{display:flex;flex-direction:column;align-self:stretch;justify-content:center;flex:1}
+.order-items small{font-size:14px;color:var(--toast);margin-top:5px}
+.order-items small b{font-size:13px;font-weight:800;gap:3px}
+.meal-art{width:53px;height:46px}
+.order-buttons button[data-return]{width:49px}
+.order-buttons button[data-confirm]{background:#d63b31;flex:1}
+.order-buttons button:disabled{background:#633e40;opacity:.9}
+.order-info{padding:10px;border-radius:5px;background:var(--isle);font-weight:690;font-size:15px}
+.order-card p{color:#dddfe3;font-weight:580;font-size:16px}
+.order-progress{font-size:14px;font-weight:790}
+.order-task{display:grid;gap:12px}
+.order-track{position:relative;height:34px;background:#ffffff16;border-radius:7px;box-shadow:inset 0 2px 6px #0005;margin:6px 3px}
+.order-track span{position:absolute;background:linear-gradient(90deg,#23bd89a8,#23c795,#23bd89a8);height:100%;border-radius:4px}
+.order-track i{position:absolute;top:-5px;height:calc(100% + 10px);width:6px;margin-left:-3px;border-radius:3px;background:#fff;box-shadow:0 1px 5px #0006}
+.order-card button[data-tap=pulse]{background:#1b7967;font-size:16px}
+.order-array{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.order-array button{flex-direction:column;background:#384450;gap:8px;min-height:54px;font-size:18px;font-weight:780;font-variant-numeric:tabular-nums}
+.order-array i{height:35px;width:15px;background:linear-gradient(to top,#ffaa55 0 60%,#fffc 60%);border-radius:1px 1px 7px 7px;box-shadow:inset 3px 1px 1px #fff6}
+.order-array i:before{display:block;content:'';margin:-4px -2px 0;height:7px;background:#9994f9;border-radius:1px}
+[data-task=focus] button{min-height:96px}
+.order-sample{display:grid;place-items:center;min-height:65px;background:#0a0c11;border-radius:6px}
+.order-ring{background:conic-gradient(from calc(71deg + var(--gap)),transparent 38deg,#fff 38deg);width:var(--size);height:var(--size);padding:calc(var(--size)/5);border-radius:50%}
+.order-ring:after{display:block;content:'';width:100%;height:100%;border-radius:50%;background:#0a0c11}
+@media (max-height:520px){
+ .order-card,.order-task{gap:7px}
+ .order-info{padding:5px 8px}
+ .order-status{height:22px}
+ .order-tabs button{min-height:34px}
+ .order-items button{min-height:72px;font-size:14px;padding:6px}
+ .order-card p{font-size:15px}
+}
+@media (max-width:470px){
+ .order-items button{font-size:13px;gap:3px}
+ .order-items small,.order-items small b{font-size:12px;gap:2px}
+ .meal-art{width:34px;height:32px}
+ .order-info{font-size:13px}
+}
+
+/* Search controls and purchase button stay visible while shelves scroll. */
+.order-card .order-items em{font-size:13px;font-weight:550;font-style:normal;color:#bbc7cd;margin-top:3px}
+.order-card .order-items button[hidden],.order-card [data-empty][hidden]{display:none}
+.order-card [data-empty]{grid-column:1/-1;text-align:center;padding:15px 0}
+.order-summary{display:flex;align-items:center;gap:15px;flex-wrap:wrap}
+.order-summary :is(.order-tabs,.order-status){flex:1 1 173px}
+.order-summary .order-status span{margin-left:4px}
+.order-summary .order-tabs button{font-size:14px}
+.order-finder{display:grid;grid-template-columns: minmax(0,1.14fr) minmax(0,1fr);gap:8px}
+.order-finder :is(select,input){outline:0;min-width:0;width:100%;height:39px;padding:0 12px;color:#fff4df;border:1px solid #ffffff24;background:#080b1077;border-radius:7px;touch-action:manipulation;user-select:text;font-family:inherit;font-weight:630;font-size:15px}
+.order-finder input{font-size:16px}
+.order-finder option{color:#fbf9f4;background:#222931}
+.order-finder input::placeholder{color:#a7adba;font-size:14px}
+.order-finder :is(select,input):focus-visible{border-color:var(--toast)}
+#dialogs .pane:has(.order-book){width:min(738px,94vw)}
+#dialogs .pane:has(.order-book) .pane-body{overflow:hidden;display:flex;flex-direction:column}
+.order-card.order-book{display:flex;flex-direction:column;min-height:0}
+.order-book .order-items{min-height:0;overflow-y:auto;scrollbar-width:thin;touch-action:pan-y;overscroll-behavior:contain;max-height:51dvh;padding-right:3px}
+.order-book .order-items button{touch-action:pan-y;overflow-wrap:anywhere;min-height:80px}
+.order-book .order-items span{min-width:0}
+.order-book .meal-art{flex-shrink:0;width:43px;height:40px}
+@media(min-width:755px) and (min-height:415px){
+ .order-book .order-items{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-height:520px){
+ .order-card.order-book{gap:6px}
+ .order-book .order-items{max-height:unset;gap:5px}
+ .order-book .order-items button{min-height:71px}
+ .order-book .order-items em{margin-top:1px}
+ .order-book .order-items small{margin-top:2px}
+ .order-finder :is(select,input){height:36px}
+}
+@media(max-height:365px){
+ #dialogs .pane:has(.order-book) header{padding:3px 12px}
+ #dialogs .pane:has(.order-book) .pane-body{padding:4px 10px 7px}
+ .order-card.order-book{gap:4px}
+ .order-book .order-buttons button{min-height:38px}
+ .order-book .order-items button{min-height:64px}
+ .order-book .order-tabs{padding:0}
+}
+@media(max-width:450px){
+ .order-summary{gap:6px}
+ .order-finder :is(select,input){padding:0 6px}
+}
+
+.parcel-shop .parcel-lead,.parcel-shop article>div,.parcel-shop .parcel-actions,.parcel-shop .parcel-sites button{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.parcel-shop .parcel-lead{font-size:15px;line-height:1.2;color:#cfdbe1}
+.parcel-shop .parcel-lead b,.parcel-shop strong{color:var(--toast);white-space:nowrap;flex-shrink:0}
+.parcel-shop .parcel-scroll{overflow:auto;touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:thin;min-height:0}
+.parcel-shop .parcel-sites button{padding:9px 13px;width:100%;text-align:left;touch-action:pan-y}
+.parcel-shop .parcel-sites button+button{margin-top:5px}
+.parcel-shop .parcel-sites [hidden]{display:none}
+.parcel-shop .parcel-sites button span{margin-right:auto;line-height:1.27}
+.parcel-shop .parcel-sites em{display:block;color:#aab8c6;font-weight:580;font-size:14px;font-style:normal}
+.parcel-shop .parcel-sites b{color:var(--toast)}
+.parcel-shop article{background:#ffffff09;margin:0 0 7px;padding:12px;border-radius:8px}
+.parcel-shop article p{margin:4px 0 7px;color:#b8c2ce}
+.parcel-shop .parcel-row{flex-wrap:wrap}
+.parcel-shop .parcel-row em{font-size:14px;font-weight:700;font-style:normal;color:var(--toast);margin-right:auto}
+.parcel-shop .parcel-row .ready,.parcel-shop [role=status]{color:var(--good)}
+.parcel-shop .parcel-help{font-size:16px;line-height:1.43;padding:13px 10px 15px}
+.parcel-shop [data-parcel]{display:flex;align-items:center;gap:5px;line-height:1.12;padding:0 12px}
+.parcel-shop [data-parcel]:last-child{color:#c4cbd2}
+.parcel-shop .parcel-actions button:not(:first-child){color:white;background:#c83930;flex:1}
+.parcel-shop .parcel-actions button:disabled,.parcel-shop .parcel-row button:disabled{background:#6667;opacity:.76}
+.parcel-shop .order-items button>svg{color:var(--toast);flex-shrink:0}
+.parcel-shop .parcel-row button{min-height:36px;font-size:14px}
+@media (max-height:380px){
+ .parcel-shop .parcel-lead{font-size:13px}
+ .parcel-shop article{padding:8px}
+ .parcel-shop .parcel-actions [data-parcel]{min-height:38px}
+}
+
+.order-card.order-book[hidden],.order-card [data-pay][hidden]{display:none}
+.order-card [data-basket],.order-card [data-add],.order-card [data-continue]{padding:0 12px}
+.order-card [data-basket],.order-card [data-add]{color:#ffe0a6;background:#573e24}
+.order-card [data-basket]{min-height:38px;min-width:145px;font-size:14px}
+.order-card [data-pay]{background:#d63b31;flex:1}
+.order-card[data-groceries] button:disabled{opacity:.55}
+.order-card[data-groceries] p{padding:5px 0;margin:0;color:var(--toast)}
+.order-card[data-groceries] section{min-height:0;max-height:51dvh;overflow-y:auto;touch-action:pan-y;scrollbar-width:thin}
+.order-card[data-groceries] section div{display:flex;align-items:center;margin-bottom:6px;min-height:62px;padding:4px 10px;gap:8px;
+  background:var(--isle);font-size:15px;line-height:1.26;font-weight:700;border-radius:8px}
+.order-card[data-groceries] section span{flex:1}
+.order-card[data-groceries] section b{text-align:center;width:22px}
+.order-card[data-groceries] section button{min-width:44px;background:#364353;font-size:23px}
+.order-card[data-groceries] section small{display:block;color:#bbc7cd;font-size:14px}
+@media (max-width:740px){
+ .order-card:has([data-basket]) .order-summary{gap:7px;flex-wrap:nowrap}
+ .order-card:has([data-basket]) .order-summary>*{flex:1 1 152px;min-width:0}
+ .order-card:has([data-basket]) .order-tabs button,.order-card:has([data-basket]) .order-status,.order-card [data-basket]{font-size:13px}
+ .order-card:has([data-basket]) .order-status,.order-card:has([data-basket]) .order-status>*{gap:3px}
+ .order-card [data-basket]{padding:0 2px}
+ .order-card [data-add],.order-card [data-confirm]{font-size:14px}
+ .order-card[data-groceries] section div{min-height:54px;font-size:14px}
+}
+@media (max-width:490px){
+ .order-card:has([data-basket]) .order-status b{display:none}
+ .order-card:has([data-basket]) .order-tabs button{font-size:12px}
+ .order-card:has([data-basket]) .order-summary .order-status{flex:1 0 94px}
+ .order-card [data-add]{padding:0 5px}
+}

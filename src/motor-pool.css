@@ -1,0 +1,50 @@
+.pane.motor{width:min(812px,96vw)}
+.motor .pane-body{padding:0}
+.motor-view{display:grid;grid-template-columns:52% 48%;align-items:stretch}
+.motor-cover{position:relative;background:#29303a;display:grid;align-content:center;min-width:0;gap:8px;isolation:isolate}
+.motor-cover canvas{display:block;width:100%;touch-action:none;transform:scaleY(-1);cursor:grab}
+.motor-cover canvas:active{cursor:grabbing}
+.motor-cover>[data-spin]{width:40px;height:40px;position:absolute;top:3px;left:4px;color:#c6cdd6;border-radius:20px}
+.motor-cover>[data-spin="1"]{left:auto;right:4px;transform:scaleX(-1)}
+.motor-paint{display:flex;align-items:center;justify-content:center;position:absolute;bottom:2px;width:100%}
+.motor-paint button{height:44px;width:clamp(29px,5.4vw,47px);border-radius:8px}
+.motor-paint button::after{content:'';border-radius:50%;width:23px;height:23px;background:var(--swatch);box-shadow:0 0 0 1px #fff3,inset 1px 5px 7px -1px #fffa}
+.motor-paint button[aria-pressed=true]::after{outline:2px solid #ffc476;outline-offset:3px}
+.motor-card{padding:19px;min-width:0}
+.motor-scroll{display:flex;align-items:center;justify-content:space-between;gap:3px;padding-bottom:6px}
+.motor-scroll button{border-radius:5px;width:43px;height:43px;flex-shrink:0;background:#ffffff0b}
+.motor-scroll select{font:740 21px/1.1 var(--cond);color:#ffc476;border:0;background:#141a20;border-radius:6px;min-width:0;width:100%;padding:7px 9px;min-height:43px;cursor:pointer;text-overflow:ellipsis}
+.motor-scroll option{font-size:16px}
+.motor-info small{color:#d8dfe7;display:block;font:560 15px/1.46 var(--cond)}
+.motor-info dl{display:flex;margin:14px 0;gap:15px;justify-content:space-between}
+.motor-info dt,.motor-actions p{font:540 14px/1.36 var(--cond);color:#bec6cd}
+.motor-info dd{font:750 22px/1.32 var(--cond);margin:0}
+.motor-actions button,.motor-return{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:43px;border-radius:6px;background:#ffffff0d;font-size:15px;font-weight:720}
+.motor-actions [data-btn=call],.motor-actions [data-btn=accept]{background:#dc3735;color:white}
+.motor-actions [data-btn=call]:hover,.motor-actions [data-btn=accept]:hover{background:#ff4d48}
+.motor-actions>div{display:flex;margin-top:8px;gap:8px}
+.motor-actions p{padding:10px 0 0}
+.motor-actions .motor-question{font-size:18px;color:#fff4db}
+.motor-actions [disabled]{opacity:.54}
+.motor .motor-return{justify-content:flex-start;background:#1f242b;border-radius:0;padding:0 14px;color:#e4e6ed}
+@media (max-height:490px),(max-width:680px){
+ .motor-card{padding:8px 11px}
+ .motor-info dl{margin:8px 0;gap:7px}
+ .motor-info dd{font-size:19px}
+ .motor-info dt,.motor-actions p,.motor-info small{font-size:13px}
+ .motor-scroll select{padding:5px 3px;font-size:17px}
+ .motor-scroll button{width:37px;min-height:37px;height:37px}
+ .motor-actions button{font:680 15px var(--cond)}
+ .motor-actions button,.motor-scroll select,.motor .motor-return{min-height:38px}
+ .motor-view{grid-template-columns:48% 52%}
+ .motor-paint button{height:40px}
+ .motor-paint button::after{width:20px;height:20px}
+}
+@media (max-height:366px){
+ .motor-card{padding:4px 8px}
+ .motor-actions>div{margin-top:5px}
+ .motor-info dl,.motor-actions p{margin:5px 0}
+ .motor-actions p{padding:0}
+ .motor-actions button{min-height:35px;font-size:14px}
+ .motor .motor-return{min-height:33px}
+}

@@ -1,0 +1,102 @@
+{
+  "cab": {
+    "accel": 2.8,
+    "wet": 9.4,
+    "turn": 3.94
+  },
+  "sedan": {
+    "accel": 2.68,
+    "wet": 9.2,
+    "turn": 3.94
+  },
+  "hatch": {
+    "accel": 2.38,
+    "wet": 8.62,
+    "turn": 3.21
+  },
+  "retro": {
+    "accel": 3.17,
+    "wet": 12.41,
+    "turn": 3.94
+  },
+  "city": {
+    "accel": 2.92,
+    "wet": 8.95,
+    "turn": 2.73
+  },
+  "wagon": {
+    "accel": 2.97,
+    "wet": 10.35,
+    "turn": 4.18
+  },
+  "liftback": {
+    "accel": 2.3,
+    "wet": 8.21,
+    "turn": 3.55
+  },
+  "cross": {
+    "accel": 2.85,
+    "wet": 9.19,
+    "turn": 3.21
+  },
+  "executive": {
+    "accel": 2.53,
+    "wet": 11.11,
+    "turn": 4.57
+  },
+  "touring": {
+    "accel": 2.57,
+    "wet": 8.61,
+    "turn": 3.97
+  },
+  "importSedan": {
+    "accel": 2.53,
+    "wet": 8.7,
+    "turn": 3.77
+  },
+  "importExtra": {
+    "accel": 2.47,
+    "wet": 8.74,
+    "turn": 4.36
+  },
+  "importSuv": {
+    "accel": 2.38,
+    "wet": 7.91,
+    "turn": 3.87
+  },
+  "sport": {
+    "accel": 1.73,
+    "wet": 8.38,
+    "turn": 3.54
+  },
+  "importLux": {
+    "accel": 1.87,
+    "wet": 7.91,
+    "turn": 4.55
+  },
+  "van": {
+    "accel": 3.53,
+    "wet": 10.39,
+    "turn": 4.1
+  },
+  "pickup": {
+    "accel": 3.43,
+    "wet": 11.66,
+    "turn": 4.1
+  },
+  "bread": {
+    "accel": 4.08,
+    "wet": 13.6,
+    "turn": 4.67
+  },
+  "lorry": {
+    "accel": 5.23,
+    "wet": 14.16,
+    "turn": 5.5
+  },
+  "tipper": {
+    "accel": 6.98,
+    "wet": 15.73,
+    "turn": 6.12
+  }
+}

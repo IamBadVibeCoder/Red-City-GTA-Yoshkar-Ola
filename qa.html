@@ -1,0 +1,50 @@
+<html><head><meta charset="UTF-8"><style>html,body,canvas{margin:0;width:100%;height:100%;display:block}</style></head>
+<canvas id="v"></canvas>
+<script type="module">
+import {preloadStreets} from './src/atlas-preload.js'
+import {preloadWorkshop} from './src/workshop-map.js'
+import {Graphics} from './src/render/graphics.js'
+import {loadWorld} from './src/geo/index.js'
+import {forecast} from './src/render/sky.js'
+import {Fixtures} from './src/destruction.js'
+import {Life,localModel} from './src/life/index.js'
+import {Parking} from './src/life/bays.js'
+import {Campaign} from './src/story/index.js'
+const img=new Image()
+img.src='./ground.webp'
+const query=new URLSearchParams(location.search)
+const q=+(query.get('q')||1)
+const [world,actors]=await Promise.all([loadWorld(),fetch('./actors-v6.json').then(r=>r.json()),img.decode(),preloadWorkshop(),preloadStreets(q)])
+const rc=new Graphics(v,world,actors,img,q,query.has('mobile')&&query.get('mobile')!=='0')
+const story=new Campaign()
+const s={world,t:0,minutes:985,weather:forecast(985),q:1,life:new Life(world),fixtures:new Fixtures(world),player:{...story.start,role:'Даня',speed:0},cameraYaw:-.02,pitch:.182,partner:{role:'Полина',x:1007,z:-298,yaw:-2.86},enemies:[],stashes:[],lineStart:0}
+if(query.has("shore")){
+  s.partner=null;s.minutes=978;s.weather=forecast(978)
+  Object.assign(s.player,{x:1228.05,z:-46.8,yaw:.351,speed:1.21})
+  s.cameraYaw=.20;s.pitch=-.017
+}
+if(query.has('pos')){
+ const [x,z,yaw,pitch=.059,t=988]=query.get('pos').split(',').map(Number)
+ s.minutes=t;s.weather=forecast(t);s.partner=null
+ Object.assign(s.player,world.safe(x,z,.37),{yaw,speed:1.04})
+ s.cameraYaw=yaw;s.pitch=pitch
+}
+s.life.quality=rc.q
+s.parking=new Parking()
+s.parking.update(s.life,s.player,localModel)
+s.life.update(.02,s.player)
+console.log('lots',s.parking.items.size,s.life.cars.length)
+s.life.cars.push({x:1069,z:-308,yaw:-2.42,color:0x912820,variant:0,hp:100,speed:0})
+s.fixtures.refresh(s.player)
+const start=performance.now()
+rc.terrain.update(s.player,0,s.weather.wet,true)
+console.log('terrain',performance.now()-start)
+window.s=s
+window.rc=rc
+window.render=(id=-1)=>{
+  s.dialogue=id===-1?null:{id:'opening-test',shot:['wide','speaker','hero'][id]}
+  rc.draw(s,1/30)
+  console.log('render',JSON.stringify(rc.film.stats))
+}
+render()
+</script></html>

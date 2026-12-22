@@ -1,0 +1,41 @@
+#dialogs.styling{
+  display:flex;justify-content:flex-end;align-items:center;
+  gap:clamp(10px,2vw,24px);padding:var(--edge) max(var(--edge),2vw) var(--bottom);
+  background:linear-gradient(90deg,transparent 28%,#080d1288 82%);backdrop-filter:none;
+}
+body:has(#dialogs.styling) :is(#hud,#hint){visibility:hidden}
+#dialogs.styling:has(>canvas){justify-content:center;background:#101319ec}
+#dialogs.styling>canvas{
+  min-width:0;max-width:43vw;max-height:calc(100dvh - var(--edge) - var(--bottom) - 6px);
+  height:auto;width:min(410px,72dvh);transform:scaleY(-1);touch-action:none;cursor:grab;
+  border-radius:12px;border:1px solid #fff2
+}
+.pane.fitting{width:clamp(264px,44vw,426px);flex-shrink:0;height:min(630px,92dvh)}
+.fitting header h2{font-size:clamp(18px,3.8vh,29px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fitting .pane-body{padding:0;display:flex;flex-direction:column;min-height:0;flex:1}
+.fitting nav{padding:0 12px;display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #ffffff20}
+.fitting nav button{min-height:46px;font-weight:690;font-size:clamp(12px,1.52vw,15px);border-bottom:3px solid transparent;color:#bcc0ca}
+.fitting nav button[aria-pressed=true]{color:#fff;border-color:#ffc56b}
+.style-choices{overflow-y:auto;scrollbar-width:thin;padding:8px;flex:1}
+.style-choices button{
+  display:grid;width:100%;border-radius:8px;align-items:center;min-height:56px;
+  padding:0 11px;gap:10px;grid-template-columns:32px 1fr auto 16px;
+  text-align:left;font-size:clamp(14px,1.68vw,17px)
+}
+.style-choices button i{border-radius:6px;background:linear-gradient(55deg,var(--cloth) 65%,var(--trim) 65%);aspect-ratio:1;border:1px solid #fff3}
+.style-choices small,.fitting footer span{color:#c6c7cb;font-weight:550;font-size:clamp(12px,1.5vw,14px)}
+.style-choices svg{opacity:0}
+.style-choices button[aria-pressed=true]{background:#42392c;color:#ffcf80}
+.style-choices button[aria-pressed=true] svg{opacity:1}
+.fitting footer{border-top:1px solid #fff2;padding:13px 15px;display:flex;gap:8px;align-items:center;justify-content:space-between}
+.fitting footer button{font-weight:760;color:#191718;background:#ffca76;border-radius:6px;font-size:clamp(13px,1.6vw,16px);min-height:43px;padding:0 15px}
+.fitting footer button:disabled{background:#393f45;color:#d0d5da;opacity:1}
+@media(max-height:540px){
+  .fitting header{padding:5px 11px}
+  .fitting header button{height:34px;width:34px}
+  .fitting nav button{min-height:36px}
+  .style-choices{padding:4px}
+  .style-choices button{min-height:41px;grid-template-columns:25px 1fr auto 15px;padding:0 7px;gap:7px}
+  .fitting footer{padding:7px 10px}
+  .fitting footer button{padding:0 10px;min-height:39px}
+}

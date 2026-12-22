@@ -1,0 +1,9 @@
+.wakeup{padding:9px 5px;text-align:center;font-weight:650;font-variant-numeric:tabular-nums}
+.wakeup .alarm-day{font:740 17px/1.1 var(--cond);color:#ffc480;text-transform:uppercase}
+.wakeup .alarm-time{display:flex;align-items:center;justify-content:center;gap:21px;margin:10px auto}
+.wakeup output{font:820 clamp(46px,11dvh,68px)/1 var(--cond);letter-spacing:-.03em;min-width:2.9em}
+.wakeup .alarm-time button{display:grid;place-items:center;width:47px;height:47px;border:1px solid #fff4;border-radius:50%;background:#fff1}
+.wakeup button:disabled{opacity:.29}
+.wakeup .alarm-info{color:#d8dfe2}
+.wakeup [data-btn=sleep]{display:flex;align-items:center;justify-content:center;gap:9px;background:var(--red);font-weight:750;margin:20px auto 0;border-radius:7px;min-height:45px;width:100%}
+@media(max-height:359px){.wakeup{padding:2px}.wakeup [data-btn=sleep]{margin-top:11px}.wakeup .alarm-time{margin:5px auto}}

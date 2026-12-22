@@ -1,0 +1,7 @@
+{
+  "FileVersion":3,
+  "EngineAssociation":"",
+  "Category":"Games",
+  "Description":"Red City | Yoshkar-Ola | scene layout, lights and director cameras",
+  "Plugins":[{"Name":"PythonScriptPlugin","Enabled":true},{"Name":"EditorScriptingUtilities","Enabled":true}]
+}

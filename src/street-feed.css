@@ -1,0 +1,37 @@
+.pane-body:has(.city-feed){padding-top:0}
+.apps .local-app{position:relative}
+.local-app em{position:absolute;right:-5px;top:-4px;min-width:19px;border-radius:20px;font:800 12px/18px var(--cond);font-style:normal;padding:0 4px;background:#d24432;color:#fff;box-shadow:0 0 0 2px #512d36}
+.city-filter{display:flex;position:sticky;top:0;gap:6px;padding:4px 0 9px;background:var(--panel);z-index:1}
+.city-filter button{flex:1;background:#272e38;font:650 16px/1.1 var(--cond);padding:10px 6px;border-radius:6px;color:#cad2dc;min-height:40px}
+.city-filter [aria-pressed=true]{background:#e5ae68;color:#23190f}
+.city-post{padding:15px 16px 3px;border-radius:9px;margin:2px 0 14px;background:#252c35;color:#f1ede5}
+.city-post .city-by,.city-post footer{display:flex;align-items:center;gap:10px}
+.city-post .city-by>div{flex:1;min-width:0}
+.city-post .city-by b{font:740 19px/1.14 var(--cond)}
+.city-post .city-by i{font:730 13px/1 var(--cond);color:#ffc270}
+.byline-avatar{flex-shrink:0;display:grid;place-items:center;min-width:40px;height:40px;border-radius:50%;font:690 17px/1 var(--cond);color:white}
+.city-post small{display:block;color:#b9c3cf;font-size:13px;font-weight:600;line-height:1.35;margin-top:3px}
+.city-post p,.city-empty{font:520 16px/1.52 var(--body,Manrope,sans-serif);margin:10px 0 12px}
+.city-post img{margin:0 auto 10px;display:block;width:100%;border-radius:6px;max-height:340px;object-fit:contain}
+.city-post footer{border-top:1px solid #ffffff17}
+.city-post button{font:660 16px/1.24 var(--cond);min-height:44px;padding:5px 9px;gap:6px;display:flex;color:#d0dbe7}
+.city-post button[aria-expanded=true],.city-post button[aria-pressed=true]{color:#ffb36b}
+.city-post [data-spot]{margin-left:auto;color:#9edbce}
+.city-post button:hover{color:white;background:#ffffff0d;border-radius:8px}
+.post-talk{padding:5px 0 10px;border-top:1px solid #ffffff17}
+.post-talk p{font-size:15px;margin:6px 0 10px}
+.post-talk p b{color:#f9c48b;margin-right:5px}
+.post-talk p.own b{color:#9edbce}
+.post-talk button{background:#33404e;border-radius:7px;width:100%;margin-top:5px;justify-content:flex-start;text-align:left}
+.post-talk button svg{flex-shrink:0;margin:0 3px}
+@media(max-height:500px){
+ .city-post{padding:11px 13px 3px}
+ .city-post p{font-size:14px;line-height:1.46;margin:8px 0}
+ .city-post .city-by b{font-size:17px}
+ .city-post footer{gap:4px}
+ .city-post button{min-height:40px;font-size:15px;padding-inline:6px}
+ .byline-avatar{min-width:34px;height:34px;font-size:15px}
+ .city-post small{font-size:12px}
+ .city-filter{padding:7px 0 6px}
+ .city-filter button{min-height:37px;font-size:15px}
+}

@@ -1,0 +1,10 @@
+/* A short close-up at a station can be cancelled by walking. Keep the
+   movement control, pause button, subtitles and the action pad accessible. */
+#hud.stationShot :is(#mission,#street,#bearing,#vitals,#wallet,#kb,#openMap,#openPhone,#openFull),
+#hud.stationShot ~ #hint {visibility:hidden}
+#hud.stationShot #stick{opacity:.32}
+#hud.stationShot #prompt:not(:active){opacity:.6}
+#hud.stationShot #subtitle{max-width:min(63vw,660px);bottom:calc(var(--bottom) + 52px)}
+@media(max-height:360px) {
+  #hud.stationShot #subtitle{bottom:calc(var(--bottom) + 42px);font-size:13px;padding:4px 8px}
+}

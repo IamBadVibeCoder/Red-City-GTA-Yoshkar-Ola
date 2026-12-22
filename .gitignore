@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.log
+.env*
+*.key
+*.pem
+*.sqlite*
+*.blend[0-9]*
+.DS_Store
+__pycache__/
+.openai/
+/analytics/
+/public/voices/
+/unreal/Intermediate/
+/unreal/Saved/
+/unreal/DerivedDataCache/
+/unreal/Binaries/

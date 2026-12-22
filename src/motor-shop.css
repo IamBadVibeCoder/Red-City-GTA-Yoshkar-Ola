@@ -1,0 +1,60 @@
+.pane.motor-shop{width:min(876px,calc(100vw - 2*var(--safe)));background:#151c23;--motor-ink:#ffbe50}
+.motor-shop header{background:#242d38;padding:12px 20px}
+.motor-shop header h2{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.motor-shop .pane-body{padding:0;display:grid;grid-template-rows:auto minmax(0,1fr);height:clamp(195px,73dvh,520px);overflow:hidden}
+.motor-bar{display:flex;align-items:center;gap:12px;background:#1a222b;border-bottom:1px solid #ffffff1a;padding:10px 16px}
+.motor-bar select{background:#101820;border:1px solid #ffffff2e;color:#eef6ff;font:650 15px var(--cond);border-radius:5px;max-width:37%;min-width:0;padding:9px 5px}
+.motor-bar .mt-prev{gap:4px;padding-right:6px;min-height:37px;font-size:14px}
+.mt-cash{margin-left:auto;font:750 22px var(--cond);white-space:nowrap;color:#c0efda;letter-spacing:.015em}
+.mt-board{display:grid;grid-template-columns:52% 48%;min-height:0}
+.mt-list{overflow-y:auto;scrollbar-width:thin;touch-action:pan-y;overscroll-behavior:contain}
+.mt-list button{justify-content:space-between;text-align:left;width:100%;padding:14px 18px;font:680 19px/1.1 var(--cond);border-bottom:1px solid #ffffff10;touch-action:pan-y;min-height:55px}
+.mt-list button b{flex:none;font-size:16px;font-weight:650}
+.mt-list small{display:block;color:#a6b0bd;font-size:13px;font-weight:500;line-height:1.2;margin-top:3px}
+.mt-list [aria-pressed=true]{color:var(--motor-ink);background:#303840;box-shadow:inset 4px 0 var(--motor-ink)}
+.mt-list [aria-pressed=true] small{color:#e1e4e6}
+.mt-detail{background:#222e38;border-left:1px solid #ffffff1a;display:flex;flex-direction:column;overflow:auto;touch-action:pan-y;scrollbar-width:thin;padding:20px;gap:14px}
+.mt-intro{display:flex;flex-direction:column;align-items:stretch;gap:15px}
+.motor-art{padding:8px;display:block;background:repeating-linear-gradient(130deg,#ffffff06,#ffffff06 1px,transparent 1px,transparent 10px),#304455;width:100%;height:clamp(56px,23dvh,170px);border-radius:8px;flex-shrink:0}
+.mt-intro small,.mt-intro span{display:block;font:690 14px/1.2 var(--cond);color:#bfced9}
+.mt-intro small{color:var(--motor-ink);text-transform:uppercase;letter-spacing:.03em}
+.mt-intro h3{margin:4px 0;font:810 26px/1.08 var(--cond)}
+.mt-about{font:580 16px/1.35 var(--cond);color:#e9f1fb}
+.mt-alert{font:600 14px/1.25 var(--cond);color:#becdd8;margin-top:auto}
+.mt-alert.success{color:#a7f0c4}
+.mt-alert.reason{color:#ffc081}
+.pane .mt-buy{width:100%;padding:13px 10px;justify-content:space-between;color:#181e23;background:var(--motor-ink);border-radius:6px;font:760 20px/1.1 var(--cond)}
+.pane .mt-buy:hover:not(:disabled){background:#ffd085}
+.pane .mt-buy:disabled{background:#bdc1c6;opacity:.65}
+@media(max-height:650px),(max-width:700px){
+  .motor-shop header{padding:5px 13px}
+  .motor-shop header h2{font-size:21px}
+  .motor-shop .pane-body{height:calc(100dvh - var(--edge) - var(--bottom) - 48px)}
+  .motor-bar{padding:5px 10px;gap:7px}
+  .motor-bar select{padding:6px 3px;font-size:14px}
+  .mt-cash{font-size:18px}
+  .motor-bar .mt-prev{font:700 14px var(--cond);min-height:30px}
+  .mt-intro{flex-direction:row;align-items:center;gap:10px}
+  .motor-art{width:32%;height:auto;max-height:92px;padding:4px}
+  .mt-intro h3{font-size:20px}
+  .mt-list button{font-size:17px;padding:11px 12px}
+  .mt-detail{padding:11px 13px;gap:9px}
+  .mt-about{font-size:15px}
+  .pane .mt-buy{padding:10px 12px;font-size:18px}
+}
+@media(max-height:350px),(max-width:630px){
+  .pane.motor-shop{width:calc(100vw - var(--safe)*2)}
+  .mt-board{grid-template-columns:49% 51%}
+  .motor-shop header{padding:3px 11px}
+  .motor-shop header h2{font-size:18px}
+  .motor-shop .pane-body{height:calc(100dvh - var(--edge) - var(--bottom) - 40px)}
+  .motor-bar{gap:5px;padding:4px 9px}
+  .motor-bar select{font-size:13px}
+  .mt-list button{padding:7px 10px;min-height:46px;font-size:15px}
+  .mt-list button b,.mt-about{font-size:14px}
+  .mt-list small,.mt-alert,.mt-intro small,.mt-intro span{font-size:12px;margin-top:0}
+  .mt-intro h3{font-size:18px;margin:2px 0}
+  .mt-detail{padding:9px;gap:6px}
+  .mt-alert{margin-top:auto}
+  .pane .mt-buy{padding:9px 11px;font-size:17px}
+}
