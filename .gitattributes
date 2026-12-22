@@ -1,0 +1,9 @@
+* -text
+*.bin binary
+*.webp binary
+*.png binary
+*.jpg binary
+*.mp3 binary
+*.blend binary
+*.umap binary
+*.zip binary
