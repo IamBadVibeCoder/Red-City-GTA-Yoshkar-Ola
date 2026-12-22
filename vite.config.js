@@ -3,9 +3,25 @@ import {resolve} from 'node:path'
 import {encodeMesh} from './src/vehicles/mesh-codec.js'
 import {packBanks} from './src/geo/bank-codec.js'
 import {defineConfig} from 'vite'
+const licensePath=resolve('LICENSE')
+// Static hosts may serve text/plain without a charset. The UTF-8 marker
+// keeps the Russian text readable when opened directly in the browser.
+const browserLicense=()=>'\uFEFF'+readFileSync(licensePath,'utf8').replace(/^\uFEFF/,'')
 export default defineConfig({
   base:'./',
   plugins:[{
+    name:'red-city-license',
+    configureServer(server){
+      server.middlewares.use('/LICENSE.txt',(_req,res)=>{
+        res.setHeader('Content-Type','text/plain; charset=utf-8')
+        res.end(browserLicense())
+      })
+    },
+    generateBundle(){
+      this.addWatchFile(licensePath)
+      this.emitFile({type:'asset',fileName:'LICENSE.txt',source:browserLicense()})
+    }
+  },{
     name:'retry-module-map',apply:'build',
     transformIndexHtml:{order:'post',handler(html,ctx){
       const files=Object.keys(ctx.bundle||{}).filter(name=>!ctx.bundle[name].isEntry&&/^assets\/[\w.-]+\.js$/.test(name))

@@ -44,6 +44,7 @@ export function about(layer,close){
   panel(layer,'Red City - короли улиц',
     '<div class="about"><h3>Йошкар-Ола, осень 2026 года</h3><p>«Кокшага Блюз». После долгой разлуки Макс приезжает в Руэм. Брат пропал, а в гараже его ждёт чья-то неоплаченная расписка.</p>'+
     '<p>Персонажи и события вымышлены. Реальные адреса и вывески служат декорациями. Игра содержит сцены насилия.</p>'+
+    '<p>Red City — проект IamBadVibeCoder. <a href="./LICENSE.txt" target="_blank" rel="noopener">Условия использования и доработки игры</a></p>'+
     '<p>Рельеф по <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">Mapzen Terrain Tiles</a> · SRTM, NASA и USGS. Использованы также данные <a href="https://registry.opendata.aws/copernicus-dem/" target="_blank" rel="noopener">Copernicus DEM GLO-30</a>. Высоты сглажены и указаны приблизительно.</p>'+
     '<p>Высоты по <a href="https://doi.org/10.5281/zenodo.18887460" target="_blank" rel="noopener">GEDTM30 v1.2</a> © Yufeng Ho, Tom Hengl, 2026 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Данные обрезаны по границам карты, сглажены и объединены с другими моделями.</p>'+
     '<p lang="en">produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>'+
