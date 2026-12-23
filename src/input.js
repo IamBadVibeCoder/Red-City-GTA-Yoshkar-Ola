@@ -400,8 +400,10 @@ export class Input {
   read(){
     const g=this.g,p=g.player
     this.arms.update()
-    const check=(...a)=>Number(a.some(k=>this.keys.has(k)))
-    const held=name=>Number([...this.holds.values()].includes(name))
+    // Sample all contacts once. Several fingers may hold the same pedal.
+    const buttons=this.holds.size?Array.from(this.holds.values()):null
+    const held=name=>Number(!!buttons?.includes(name))
+    const check=(a,b,c)=>Number(this.keys.has(a)||!!b&&this.keys.has(b)||!!c&&this.keys.has(c))
     const walking=!p.boat&&!p.swimming&&!p.ride?.hero&&!p.car&&!p.scooter&&!p.passenger&&!g.drone
     const axis=v=>Math.abs(v)<.11?0:walking&&Math.abs(v)<.22?Math.sign(v)*2*(Math.abs(v)-.11):v
     const forward=clamp(check('KeyW','ArrowUp')-check('KeyS','ArrowDown')-axis(this.stick.y),-1,1)

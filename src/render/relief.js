@@ -1,5 +1,6 @@
-import {DataTexture,HalfFloatType,DataUtils,RedFormat,LinearFilter,Vector4,Matrix4,PlaneGeometry,Mesh,MeshLambertMaterial,DoubleSide} from 'three'
+import {DataTexture,HalfFloatType,DataUtils,RedFormat,LinearFilter,Vector4,Matrix4,PlaneGeometry,BufferAttribute,Mesh,MeshLambertMaterial,DoubleSide} from 'three'
 import {gradient,elevation,terrainNode} from '../geo/elevation.js'
+import {registerGroundEdge} from './frustum.js'
 import grid from '../geo/relief-grid.json' with {type:'json'}
 
 // The physical world uses ground-relative coordinates (a bridge starts
@@ -71,6 +72,8 @@ function hook(material,uniforms,edge,paint){
     if(projected)return
     const foot=edge?'varying vec2 rcFoot;':''
     const projection=paint?curved.replace('rcRise(','rcInkRise('):curved
+    if(edge==='inside'&&shader.vertexShader.includes('#include <project_vertex>')&&
+       shader.fragmentShader.includes('#include <clipping_planes_fragment>'))registerGroundEdge(material,uniforms.rcPlane)
     shader.vertexShader=foot+'uniform vec4 rcPlane,rcTilt; uniform sampler2D rcElevations;\n'+reliefFunction+(paint?asphalt:'')+shader.vertexShader
       .replace('#include <project_vertex>','#include <project_vertex>\n'+projection+(edge?'\n rcFoot=rcWorldXZ-rcPlane.xy;':''))
     if(edge)shader.fragmentShader=foot+'uniform vec4 rcPlane;\n'+shader.fragmentShader.replace(
@@ -79,6 +82,25 @@ function hook(material,uniforms,edge,paint){
       'if(dot(rcFoot,rcFoot)<(rcPlane.w-9.)*(rcPlane.w-9.))discard;'))
   }
   material.needsUpdate=true
+}
+
+// The far plane snaps to a 32 m grid. Even at the opposite corner of
+// the snap cell, these triangles lie entirely inside the shader's discard
+// circle. Keep the 9 m overlap and another 5 m for coordinate rounding.
+function trimCentre(plane,range){
+  const radius2=(range+102-9-Math.SQRT2*16-5)**2
+  const p=plane.attributes.position,inside=new Uint8Array(p.count)
+  for(let i=0;i<p.count;i++)inside[i]=p.getX(i)**2+p.getZ(i)**2<radius2
+  const indices=plane.index.array
+  let count=0
+  for(let i=0;i<indices.length;i+=3){
+    const a=indices[i],b=indices[i+1],c=indices[i+2]
+    if(inside[a]&&inside[b]&&inside[c])continue
+    indices[count++]=a
+    indices[count++]=b
+    indices[count++]=c
+  }
+  plane.setIndex(new BufferAttribute(indices.subarray(0,count),1))
 }
 
 export class Relief{
@@ -130,6 +152,7 @@ export class Relief{
       const mesh=new PlaneGeometry(n*32,n*32,n,n)
       mesh.rotateX(-Math.PI/2)
       mesh.translate(0,-.17,0)
+      trimCentre(mesh,range)
       this.surface.geometry.dispose()
       this.surface.geometry=mesh
     }

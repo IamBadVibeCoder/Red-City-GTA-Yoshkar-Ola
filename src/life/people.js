@@ -60,6 +60,12 @@ export function besideRoad(life,at,variant,police=false){
 }
 
 export function openStep(life, p, q, player) {
+  return stepGround(life,p,q,player)!==false
+}
+
+// Keep the successful probe's exact floor, including zero and below-grade
+// walkways. Standalone queries must not mutate a shared waypoint.
+function stepGround(life,p,q,player) {
   const ground=p.ground||0
   if(ground<.5&&life.hooks.fixture){
     const o=life.hooks.fixture(q.x,q.z,.267)
@@ -75,16 +81,16 @@ export function openStep(life, p, q, player) {
     if(abs(ground-door.ground)<1.9&&distance2(q,door)<.82**2&&distance2(q,door)<distance2(p,door))return false
   }
   for (const other of streetBodies(life)) {
-    if(p===other||other.hp<=0||abs((other.ground||0)-ground)>=1.9)continue
     const d=distance2(q,other)
+    // The front wheel is the widest pedestrian check during boarding.
+    if(!(d<1.21**2)||p===other||other.hp<=0||abs((other.ground||0)-ground)>=1.9)continue
     if(d<.7**2&&d<distance2(p,other))return false
     const cycle=other.scooter
-    if(cycle&&d<1.21**2&&(p.board||p.leaveBus||p.fromDoor)&&atWheel(cycle,q)&&
+    if(cycle&&(p.board||p.leaveBus||p.fromDoor)&&atWheel(cycle,q)&&
       (!atWheel(cycle,p)||d<distance2(p,other)))return false
   }
   for (const car of life.cars) {
-    if(abs(ground-(car.ground||0))>2.65)continue
-    if (!insideCar(q,car,.32)) continue
+    if(!insideCar(q,car,.32)||abs(ground-(car.ground||0))>2.65)continue
     // Walking diagonally into the long side can increase distance to the
     // centre while moving inside a corner. Only allow an exit from overlap.
     if (!insideCar(p,car,.32) || distance2(q,car)<=distance2(p,car))return false
@@ -92,7 +98,7 @@ export function openStep(life, p, q, player) {
   if(standAt(life,q,p)||onSlope(life.world,q.x,q.z))return false
   if(touchesTrain(life,q.x,q.z,.32,ground)||life.world.blocked(q.x,q.z,.32,ground))return false
   const next=life.world.floor?.(q.x,q.z,ground)||0
-  return abs(next-ground)<.44&&dryWalk(life.world,q.x,q.z,next)
+  return abs(next-ground)<.44&&dryWalk(life.world,q.x,q.z,next)?next:false
 }
 
 // Walk around a bin, another passer-by or the flank of a parked vehicle.
@@ -130,13 +136,15 @@ export function walk(life, p, player, dt, yaw, speed, normal=false) {
     // Do not jump from one sidestep into its mirror image. If a
     // regular walker cannot pass on this heading, let them pause and
     // re-evaluate the obstruction. Fleeing actors keep their full arcs.
-    if(normal&&abs(angle(bearing-p.yaw))>1.635)continue
+    const change=angle(bearing-p.yaw)
+    if(normal&&abs(change)>1.635)continue
     const q = { x: p.x + step * sin(bearing), z: p.z - step * cos(bearing) }
-    if (!openStep(life, p, q, player)) continue
+    const next=stepGround(life,p,q,player)
+    if(next===false)continue
     p.x = q.x
     p.z = q.z
-    p.ground=life.world.floor?.(p.x,p.z,p.ground||0)||0
-    p.yaw += clamp(angle(bearing - p.yaw), -dt * 6.4, dt * 6.4)
+    p.ground=next
+    p.yaw += clamp(change, -dt * 6.4, dt * 6.4)
     p.speed = speed
     if(normal){p.headingAt=life.time+.053;p.footYaw=bearing}
     if (i > 0) {

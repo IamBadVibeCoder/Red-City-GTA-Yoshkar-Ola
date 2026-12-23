@@ -1203,7 +1203,9 @@ export class World {
       if(overpassSolid(x,y,z))return true
     }else if(y<2.1&&this.walkSpan(x,z)>y)return true
     if(this.sites.wheel&&wheelHit(x,z,.025,y))return true
-    if(nearSteps(this,x,z)&&y<this.floor(x,z))return true
+    // The ground at a ray sample is shared by every nearby fence segment.
+    const stairGround=nearSteps(this,x,z)?this.floor(x,z):0
+    if(y<stairGround)return true
     if(this.sites.overpass&&nearSpan(x,z)){
       const plane=bridgeFloor(x,z,7.28)
       if(plane>0&&(Math.abs(y-plane+.16)<.23||Math.abs(y-plane-3)<.135))return true
@@ -1258,12 +1260,13 @@ export class World {
     for(const span of this.layers.ceilings.at(x,z)){
       if(!span.portal&&y>=spanBottom(span,x,z,.025)&&y<=span.h&&touches(x,z,.025,span))return true
     }
-    for(const o of this.layers.fixed.at(x,z)){
-      if(o.pierRail&&!atPierObject(x,y,z))continue
-      if(o.top!=null?y>o.top:o.thinRail?y>courtyardRail(o.thinRail,x,z):o.s&&y>1.17+(nearSteps(this,x,z)?this.floor(x,z):0))continue
-      if(!o.s&&o.top==null&&y>5.6)continue
+    for(const o of this.layers.fixed.colliders(x,z,fixedRange)){
       const d=o.s?separation(x,z,o.s,projection(x,z,o.s)):(x-o.x)**2+(z-o.z)**2
-      if(d<(o.r+.025)**2)return true
+      if(!(d<(o.r+.025)**2))continue
+      if(o.pierRail&&!atPierObject(x,y,z))continue
+      if(o.top!=null?y>o.top:o.thinRail?y>courtyardRail(o.thinRail,x,z):o.s&&y>1.17+stairGround)continue
+      if(!o.s&&o.top==null&&y>5.6)continue
+      return true
     }
     return false
   }

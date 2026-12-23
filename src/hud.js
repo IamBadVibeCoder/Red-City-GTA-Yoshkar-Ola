@@ -33,6 +33,7 @@ import './arms-picker.css'
 const pad=(key,ico,label)=>'<button data-pad="'+key+'" class="pad" aria-label="'+label+'">'+icon(ico)+'</button>'
 const tool=(key,ico,label)=>'<button id="'+key+'" class="hud-tool" title="'+label+'" aria-label="'+label+'">'+icon(ico,20)+'</button>'
 const txt=(id,text)=>{const a=$(id);if(a.textContent!==text)a.textContent=text}
+const setHidden=(node,value)=>{if(node.hidden!==value)node.hidden=value}
 export const clockText=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(Math.floor(m%60)).padStart(2,'0')
 export const rub=m=>Math.floor(m).toLocaleString('ru')+' ₽'
 export const meters=d=>d>999?(d/1000).toFixed(1).replace('.',',')+' км':Math.floor(d)+' м'
@@ -366,6 +367,8 @@ export class Hud {
     const responding=g.raid&&!g.raid.target&&firearm&&g.room?.responders?.some(n=>n.hp>0)
     const obstacle=this.editing?'':climbHint(g)
     const pads=['act']
+    // Resolve the most specific keyboard prompt before touching the DOM.
+    let keyboard
     if(g.mobile){
       if(!tying&&!p.pullUp&&!p.wheelPass&&!p.passenger&&!p.boat?.guest&&!g.life.yielding){
         if(!g.raid?.target&&(!drive||!g.settings.steering))pads.push('stick')
@@ -403,30 +406,31 @@ export class Hud {
         p.boat?.tour?(p.boat.guest?'G  За руль    ·    V  Вид    ·    F  В воду':'W S  Педали    ·    A D  Руль    ·    V  Вид    ·    F  В воду'):
         p.swimming&&driver?'G  '+driver.label+(transport?'    ·    F  Пассажир':''):
         p.pullUp?'E или пробел  Подтянуться    ·    F  Спрыгнуть':p.boat?'W S  Педали    ·    A D  Руль    ·    V  Вид    ·    F  К причалу':p.swimming?'WASD  Плыть    ·    Shift  Быстрее    ·    Мышь  Обзор':p.terrace?'WASD  Идти    ·    P  Камера    ·    F  В зал':p.wheelPass?'Мышь  Обзор    ·    E  Камера    ·    F  Закончить круг':driver?'G  '+driver.label+(transport?.kind==='bus'?'    ·    F  Пассажир · 40 ₽':''):p.scooter?'W  Вперёд    ·    S  Тормоз    ·    '+(g.settings.keyboardReverse?'R':'S повторно')+'  Назад    ·    A D  Руль    ·    F  Сойти':transport?'F  '+transport.label:drive?(g.settings.keyboardReverse?'W  Газ    ·    S  Тормоз    ·    R  Назад':'W S  Газ и тормоз')+'    ·    Пробел  Ручник    ·    V  Вид    ·    F  Выйти':canRide?'F  '+(p.passenger?'Выйти на остановке    ·    V  Вид':'Сесть в машину'):room?'WASD  Движение    ·    E  Действие':g.t<36?'WASD  Идти    ·    Shift  Бег    ·    Мышь  Обзор    ·    L  Курсор    ·    T  '+phone:canCycle?'Tab  Оружие    ·    '+attack:'M  Карта    ·    T  '+phone+'    ·    J  Задания'
-      txt('#kb span',g.combat&&!p.swimming?attack+(firearm?'    ·    C  Укрытие':'')+'    ·    Пробел  Уклониться':text)
+      keyboard=g.combat&&!p.swimming?attack+(firearm?'    ·    C  Укрытие':'')+'    ·    Пробел  Уклониться':text
     }
     if(!g.mobile&&room){
-      if(brawl)txt('#kb span','ЛКМ / Ctrl  Удар    ·    ПКМ  Блок'+(canCycle?'    ·    Q / Tab  Оружие':'')+'    ·    E  Действие')
-      else if(g.canAimInside&&canCycle)txt('#kb span',firearm?'ПКМ  Прицел    ·    E  Требовать деньги    ·    ЛКМ  Огонь':'Q или Tab   Выбрать оружие    ·    E   Действие')
+      if(brawl)keyboard='ЛКМ / Ctrl  Удар    ·    ПКМ  Блок'+(canCycle?'    ·    Q / Tab  Оружие':'')+'    ·    E  Действие'
+      else if(g.canAimInside&&canCycle)keyboard=firearm?'ПКМ  Прицел    ·    E  Требовать деньги    ·    ЛКМ  Огонь':'Q или Tab   Выбрать оружие    ·    E   Действие'
     }
-    $('#raidLeave').hidden=!g.raid
-    if(g.raid&&!g.mobile)txt('#kb span',g.raid.target?'ЛКМ  Огонь  ·  E  Приказать сдаться  ·  R  Зарядить':
-      responding?'ПКМ  Прицел  ·  ЛКМ  Огонь  ·  F  Уйти':display?'ЛКМ  Выстрел  ·  E  Действие  ·  F  Уйти':'WASD  Движение  ·  E  Действие  ·  F  Уйти')
+    setHidden($('#raidLeave'),!g.raid)
+    if(g.raid&&!g.mobile)keyboard=g.raid.target?'ЛКМ  Огонь  ·  E  Приказать сдаться  ·  R  Зарядить':
+      responding?'ПКМ  Прицел  ·  ЛКМ  Огонь  ·  F  Уйти':display?'ЛКМ  Выстрел  ·  E  Действие  ·  F  Уйти':'WASD  Движение  ·  E  Действие  ·  F  Уйти'
     const service=!this.editing&&(interaction?.[1]?.startsWith('wash-')||interaction?.[1]?.startsWith('pump'))
     this.root.classList.toggle('carService',!!service)
     const active=this.root.classList.toggle('carWash',!!(service&&(g.wash||g.filling)))
     this.root.classList.toggle('pumpOrder',!!(active&&g.filling&&g.subtitle?.id?.startsWith('street-refuel-')))
     if(active){
       this.pads.act.style.setProperty('--cleaned',Math.floor(100*(g.wash?g.wash.time/washLength:g.filling.time/g.filling.duration))+'%')
-      if(!g.mobile)txt('#kb span','V  Вид   ·   Газ или E  Отмена')
+      if(!g.mobile)keyboard='V  Вид   ·   Газ или E  Отмена'
     }
+    if(!g.mobile)txt('#kb span',keyboard)
     const show=interaction||this.editing
     const pickup=interaction?.[1]==='pickup'&&weapons[interaction[2].id]
     this.root.classList.toggle('hasPickup',!!pickup)
-    $('#prompt').hidden=!show
+    setHidden($('#prompt'),!show)
     if(show)txt('#prompt span',pickup&&g.mobile&&innerWidth<760?'Подобрать · '+pickup.short:interaction?.[0]||'Действие')
     const ammo=$('#ammo')
-    ammo.hidden=!g.weapon||drive||!!p.passenger||p.swimming||room&&!brawl&&(!firearm||!g.canAimInside&&!g.raid?.target&&!display&&!responding)
+    setHidden(ammo,!g.weapon||drive||!!p.passenger||p.swimming||room&&!brawl&&(!firearm||!g.canAimInside&&!g.raid?.target&&!display&&!responding))
     if(g.weapon){
       const loading=firearm&&!!g.reloadUntil
       const low=firearm?g.clip[g.weapon]<=Math.max(1,Math.floor(gun.clip*.2)):throwing&&!g.clip[g.weapon]&&!g.rounds[g.weapon]
@@ -449,7 +453,7 @@ export class Hud {
       const notice=$('#hint')
       if(!notice.hidden&&notice.textContent===gun.name)notice.hidden=true
     }
-    reticle.hidden=!canAim||!firearm||room&&!aim?.visible&&!demanding
+    setHidden(reticle,!canAim||!firearm||room&&!aim?.visible&&!demanding)
     if(aim?.visible){
       reticle.style.left=aim.x+'px'
       reticle.style.top=aim.y+'px'
@@ -466,12 +470,12 @@ export class Hud {
   update(){
     const g=this.g,d=g.dialogue,p=g.player,life=g.life
     this.scene(d)
-    $('#fpv').hidden=!g.drone
+    setHidden($('#fpv'),!g.drone)
     this.root.classList.toggle('flying',!!g.drone)
     if(g.drone){const f=g.drone;txt('#fpv span','6S '+(22.4-2.6*f.time/f.limit).toFixed(1)+' В  ·  Ворота '+(f.index+1)+' / '+f.path.length+' · '+Math.ceil(f.limit-f.time)+' с  ·  '+(g.mobile?'Двигайте стик':'W A S D'))}
-    $('#play').hidden=!!d||g.photo||!!g.cinema
-    $('#photo-view').hidden=!g.photo
-    $('#screening').hidden=!g.cinema
+    setHidden($('#play'),!!d||g.photo||!!g.cinema)
+    setHidden($('#photo-view'),!g.photo)
+    setHidden($('#screening'),!g.cinema)
     if(g.cinema){
       txt('#leaveFilm span',Math.ceil(g.cinema.screen.remaining)+' с')
       return
@@ -499,10 +503,26 @@ export class Hud {
       curtain.hidden=!shade;curtain.style.opacity=shade
       this.pickup=shade
     }
-    $('#hurt').style.opacity=Math.max(0,Math.min(1,(g.hurtUntil-g.t)*3))||0
-    txt('#money',rub(g.money));txt('#time',clockText(g.minutes))
-    txt('#vitals b',''+Math.ceil(p.hp));$('#vitals i').style.transform='scaleX('+p.hp/100+')'
-    $('#stars').hidden=!life.wanted
+    const hurt=Math.max(0,Math.min(1,(g.hurtUntil-g.t)*3))||0
+    if(this.lastHurt!==hurt){
+      $('#hurt').style.opacity=hurt
+      this.lastHurt=hurt
+    }
+    const cash=Math.floor(g.money),minute=Math.floor(g.minutes)
+    if(this.lastCash!==cash){
+      txt('#money',rub(cash))
+      this.lastCash=cash
+    }
+    if(this.lastMinute!==minute){
+      txt('#time',clockText(g.minutes))
+      this.lastMinute=minute
+    }
+    if(this.lastHp!==p.hp){
+      txt('#vitals b',''+Math.ceil(p.hp))
+      $('#vitals i').style.transform='scaleX('+p.hp/100+')'
+      this.lastHp=p.hp
+    }
+    setHidden($('#stars'),!life.wanted)
     if(life.wanted){
       const search=life.search>0
       const arrest=life.arrest>.15
@@ -515,7 +535,7 @@ export class Hud {
       }
     }
     const arc=$('#incoming')
-    arc.hidden=!(g.underFire>g.t)
+    setHidden(arc,!(g.underFire>g.t))
     if(!arc.hidden){
       arc.style.transform='translate(-50%, -50%) rotate('+wrap(g.hitFrom-g.cameraYaw)+'rad)'
       arc.style.opacity=Math.min(1,(g.underFire-g.t)*2)
@@ -534,31 +554,31 @@ export class Hud {
     this.root.classList.toggle('practicing',!!g.practice)
     const r=g.practice
     const timer=r?Math.max(1,Math.floor(r.time+r.cones*5+r.retries*10)):Math.ceil(inspection?.phase==='offer'?inspection.left:g.raid?Math.max(0,g.raid.deadline-g.t):g.remaining)
-    $('#deadline').hidden=!timer
+    setHidden($('#deadline'),!timer)
     if(timer){
       txt('#deadline',Math.floor(timer/60)+':'+String(timer%60).padStart(2,'0'))
       $('#deadline').classList.toggle('urgent',!r&&timer<=15)
     }
     const compact=g.mobile&&innerWidth<=654
-    txt('#chapter',g.practice?trainingTitle(g.practice):p.rail?(p.rail.driver?'Кабина · '+(p.rail.train.dir===1?'запад':'восток'):p.rail.train.route.through?(compact?'Пригородный':'Пригородный поезд'):(compact?'Прогулочный':'Прогулочный поезд')):
-      g.hire?'Такси 12 · '+rub(g.hire.price):g.awaitRail?(compact?'Ждём поезд':'Ожидание поезда'):p.pullUp?'Турник · '+p.pullUp.count:inspection?(g.mobile&&innerWidth<740?'Патруль':inspection.reason):g.cabJob&&g.mobile&&innerWidth<=714?g.cabJob.client.name+' · '+rub(g.cabJob.pay):p.boat?(p.boat.race?'Семь буёв':'Катамаран'):g.boatPass&&g.waterTarget?'Прокат':p.swimming?(p.swimMix<.5?'Мелководье':'Вплавь'):g.room?.suite?g.room.suite.label:p.terrace?.door===7536?'Седьмое небо · смотровая':p.terrace?'Башня · смотровая № '+(p.terrace.side<0?'1':'2'):g.room?.terraces?(g.door?.b?.seventh?'Седьмое небо · 17-й этаж':'Башня · 3-й этаж'):p.wheelPass?'Колесо обозрения':p.passenger?(compact?'№ ':p.passenger.bus?(/К$/.test(p.passenger.routeNumber)?'Маршрутка ':'Автобус '):'Троллейбус ')+p.passenger.routeNumber:g.raid?'Добыча · '+rub(g.raid.amount):g.free&&!g.goal&&life.wanted?(life.search?'Поиск':'Погоня'):missionHeading(g))
+    const chapter=g.practice?trainingTitle(g.practice):p.rail?(p.rail.driver?'Кабина · '+(p.rail.train.dir===1?'запад':'восток'):p.rail.train.route.through?(compact?'Пригородный':'Пригородный поезд'):(compact?'Прогулочный':'Прогулочный поезд')):
+      g.hire?'Такси 12 · '+rub(g.hire.price):g.awaitRail?(compact?'Ждём поезд':'Ожидание поезда'):p.pullUp?'Турник · '+p.pullUp.count:inspection?(g.mobile&&innerWidth<740?'Патруль':inspection.reason):g.cabJob&&g.mobile&&innerWidth<=714?g.cabJob.client.name+' · '+rub(g.cabJob.pay):p.boat?(p.boat.race?'Семь буёв':'Катамаран'):g.boatPass&&g.waterTarget?'Прокат':p.swimming?(p.swimMix<.5?'Мелководье':'Вплавь'):g.room?.suite?g.room.suite.label:p.terrace?.door===7536?'Седьмое небо · смотровая':p.terrace?'Башня · смотровая № '+(p.terrace.side<0?'1':'2'):g.room?.terraces?(g.door?.b?.seventh?'Седьмое небо · 17-й этаж':'Башня · 3-й этаж'):p.wheelPass?'Колесо обозрения':p.passenger?(compact?'№ ':p.passenger.bus?(/К$/.test(p.passenger.routeNumber)?'Маршрутка ':'Автобус '):'Троллейбус ')+p.passenger.routeNumber:g.raid?'Добыча · '+rub(g.raid.amount):g.free&&!g.goal&&life.wanted?(life.search?'Поиск':'Погоня'):missionHeading(g)
     const idle=g.mobile&&label===exploreLabel(g)
     this.root.classList.toggle('atEase',idle)
-    if(idle)txt('#chapter',g.blues?'Задания':'Заказы')
+    txt('#chapter',idle?(g.blues?'Задания':'Заказы'):chapter)
     const pinLine=$('#missionPin'),task=$('#task')
     if(pinLine.hidden===!!pin)pinLine.hidden=!pin
     if(pin)txt('#missionPin',pin)
     if(task.hidden===!!label)task.hidden=!label
-    if($('#distance').hidden===!!distance)$('#distance').hidden=!distance
+    setHidden($('#distance'),!distance)
     txt('#task',label)
     txt('#distance',distance?meters(distance):'')
     const car=p.boat||p.car||p.passenger||p.scooter
-    $('#speed').hidden=!car||!!(g.mobile&&inspection?.phase==='offer')
+    setHidden($('#speed'),!car||!!(g.mobile&&inspection?.phase==='offer'))
     if(car){
       const displayFuel=!!(p.car&&g.settings.fuel)
       const meter=$('#fuelBar')
       const trolley=manualTrolley(p.car)
-      meter.hidden=!displayFuel&&!trolley
+      setHidden(meter,!displayFuel&&!trolley)
       if(trolley){
         txt('#fuelBar',!p.car.wireContact?'Нет питания':p.car.wireRaise?'Подъём штанг':'Подключён')
         meter.classList.toggle('low',!p.car.wireContact||p.car.wireRaise>0)
@@ -568,7 +588,7 @@ export class Hud {
         meter.classList.toggle('low',leak||litres<tank(p.car)*.12)
       }
       txt('#speed span',Math.round(Math.abs(p.passenger?.speed??p.speed)*3.6)+'')
-      $('#speed i').hidden=!!(p.boat||p.scooter||p.rail)
+      setHidden($('#speed i'),!!(p.boat||p.scooter||p.rail))
       if(!p.boat&&!p.scooter&&!p.rail)$('#speed i').style.transform='scaleX('+car.hp/100+')'
       txt('#speed small',p.scooter&&p.scooter.speed<-.12?' км/ч · назад':p.car&&p.car.speed<-.12?' км/ч · R':' км/ч')
     }
@@ -580,14 +600,14 @@ export class Hud {
     this.root.classList.toggle('onRide',!!(p.passenger&&g.inCabin))
     this.root.classList.toggle('busFare',!!(p.passenger&&!g.inCabin))
     this.root.classList.toggle('byRail',!!p.rail)
-    $('#radar').hidden=!!g.room
+    setHidden($('#radar'),!!g.room)
     this.root.classList.toggle('indoors',!!g.room)
     if(!g.room&&(this.radarOwner!==p||!this.radarAt||g.t>this.radarAt||this.radarAt>g.t+1)){
       this.radarOwner=p
       this.radarAt=g.t+(g.mobile?.084:.052)
       this.mapView.radar($('#radar canvas'),g)
       const turn=$('#turn'),cue=guidance(g)
-      turn.hidden=!cue
+      setHidden(turn,!cue)
       if(cue){
         const {key,meters}=cue
         if(turn.dataset.key!==key){
@@ -610,7 +630,7 @@ export class Hud {
       g.room?closestTill(g)||g.room.station?.guide?.point||(g.goal&&!g.atMissionShop&&!g.room.suite?g.room.exit:g.room.counter):journeyBearing(g))
     const gap=exit?exit.gap:to?dist(p,to):0
     const behind=enemy&&Math.abs(wrap(bearing(p,enemy)-g.cameraYaw))>1.63
-    mark.hidden=!!(g.graphics.examining||life.inspection||p.terrace||g.room?.terraces&&!exit||g.raid)||!to||gap<(exit?exit.near:p.shoreHint ? .72 : enemy?behind?.12:1.4:g.room?1.8:2.6)
+    setHidden(mark,!!(g.graphics.examining||life.inspection||p.terrace||g.room?.terraces&&!exit||g.raid)||!to||gap<(exit?exit.near:p.shoreHint ? .72 : enemy?behind?.12:1.4:g.room?1.8:2.6))
     if(!mark.hidden){
       const at=g.graphics.project(to,g.room?1.4:enemy?1.986:2.34)
       const off=!at.visible||at.x<30||at.x>innerWidth-30||at.y<64||at.y>innerHeight-30
@@ -640,7 +660,7 @@ export class Hud {
       mark.style.left=at.x+'px';mark.style.top=at.y+'px'
       txt('#bearing b',meters(gap))
     }
-    $('#subtitle').hidden=!g.subtitle
+    setHidden($('#subtitle'),!g.subtitle)
     if(g.subtitle)txt('#subtitle',g.subtitle.speaker+' · '+g.subtitle.text)
   }
 }

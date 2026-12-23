@@ -5,6 +5,7 @@ import {inside,keepClear,forestTile} from '../geo/wood.js'
 import {habitat} from './vegetation.js'
 import {streetTexture} from './textures.js'
 import {quayGrass} from './quay-grass.js'
+import {Footprint} from './footprint.js'
 
 const span=12,N=15,level={park:-.061,forest:-.078,grass:-.05,farmland:-.069}
 const shade=new T.Color()
@@ -148,16 +149,20 @@ function grassMaterial(time,visitor,onReady){
   }
   return m
 }
+const identity=new T.Matrix4()
 export class Meadow{
   cache=new Map()
   queue=[]
+  patches=[]
+  strips=[]
+  view=new Footprint()
   visitor={value:new T.Vector4()}
   constructor(scene,world,clock){
     this.world=world
     const mat=grassMaterial(clock,this.visitor,()=>this.ready=true)
     const mesh=this.mesh=new T.Mesh(fieldGeometry(23040),mat)
     mesh.name='Осенняя трава'
-    mesh.frustumCulled=false
+    mesh.intersectsFrustum=frustum=>this.selectGrass(frustum)
     mesh.visible=false
     mesh.receiveShadow=true
     scene.add(mesh)
@@ -190,24 +195,71 @@ export class Meadow{
       changed=true
       if(!force&&performance.now()-start>1.17)break
     }
-    if(!changed)return
+    if(changed)this.collectGrass(radius)
+  }
+  // Keep the original iteration order, radius test and instance budget,
+  // even when an entire tile is currently behind the camera. The rows
+  // belong to the tile cache; only references are needed here.
+  collectGrass(radius){
+    const {patches,strips}=this
+    const limit=this.mesh.geometry.attributes.patchPosition.count
+    patches.length=strips.length=0
+    for(const {rows} of this.cache.values()){
+      let strip
+      for(const row of rows){
+        const {x,z,h,side,remote}=row
+        const end=radius*(remote?1.386:1)+5.32
+        if((x-this.x)**2+(z-this.z)**2>end*end)continue
+        if(patches.length===limit)return
+        if(!strip||strip.count===24){
+          strip={start:patches.length,count:0,slot:-1,left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity}
+          strips.push(strip)
+        }
+        // The rotated footprint reaches .47 * sqrt(2). Wind moves a
+        // tip by at most 1.43 * 1.84 * .119 * h on either axis and
+        // depression by at most 1.46 * .923 * h under a car.
+        const r=.67*side+1.7*h
+        strip.left=Math.min(strip.left,x-r)
+        strip.top=Math.min(strip.top,z-r)
+        strip.right=Math.max(strip.right,x+r)
+        strip.bottom=Math.max(strip.bottom,z+r)
+        strip.count++
+        patches.push(row)
+      }
+    }
+  }
+  selectGrass(frustum){
+    const mesh=this.mesh
+    return this.packGrass(mesh.castShadow||!mesh.matrixWorld.equals(identity)?null:this.view.set(frustum))
+  }
+  // Three uploads instanced attributes after intersectsFrustum. Compact
+  // independently for the main camera and mirrors. Unmoved runs already
+  // occupy the right slots, so a stationary view requires no uploads.
+  packGrass(view){
     const geometry=this.mesh.geometry
     const {patchPosition,grassSize,grassDye}=geometry.attributes
-    let n=0
-    for(const {rows} of this.cache.values())for(const row of rows){
-      const {x,y,z,h,c,s,id,side,remote,r,g,b,leaves}=row
-      const end=radius*(remote?1.386:1)+5.32
-      if((x-this.x)**2+(z-this.z)**2>end*end)continue
-      if(n===patchPosition.count)break
-      patchPosition.setXYZW(n,x,y,z,id+(remote?8:0))
-      grassSize.setXYZW(n,side,h,c,s)
-      grassDye.setXYZW(n,r,g,b,leaves)
-      n++
+    let n=0,dirty=false
+    for(const strip of this.strips){
+      if(view&&!view.intersectsBox(strip.left,strip.top,strip.right,strip.bottom)){
+        strip.slot=-1
+        continue
+      }
+      if(strip.slot===n){n+=strip.count;continue}
+      dirty=true
+      strip.slot=n
+      for(let i=strip.start;i<strip.start+strip.count;i++){
+        const {x,y,z,h,c,s,id,side,remote,r,g,b,leaves}=this.patches[i]
+        patchPosition.setXYZW(n,x,y,z,id+(remote?8:0))
+        grassSize.setXYZW(n,side,h,c,s)
+        grassDye.setXYZW(n,r,g,b,leaves)
+        n++
+      }
     }
     geometry.instanceCount=n
-    for(const a of [patchPosition,grassSize,grassDye]){
+    if(dirty)for(const a of [patchPosition,grassSize,grassDye]){
       a.clearUpdateRanges();a.addUpdateRange(0,n*4);a.needsUpdate=true
     }
+    return n>0
   }
 }
 

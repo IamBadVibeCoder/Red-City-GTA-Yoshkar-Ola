@@ -601,6 +601,7 @@ export function moveCar(life, c, player, dt, speed, steering) {
   }
   const pos = {
     x: c.x + speed * dt * sin(yaw), z: c.z - speed * dt * cos(yaw),ground:c.ground||0,
+    yaw,variant:c.variant,model:c.model,bike:c.bike,
   }
   const door=c.police&&life.alarm?.site
   let blocked = !!door&&distance2(door,pos)<5.4**2&&distance2(door,pos)<distance2(door,c)||
@@ -615,8 +616,8 @@ export function moveCar(life, c, player, dt, speed, steering) {
   }
   const space=life.inspectionDoor
   if(space&&space.car!==c&&distance2(space,pos)<38&&!insideCar(space,c,.6)&&
-      insideCar(space,{...pos,yaw,variant:c.variant,model:c.model,bike:c.bike},.6))blocked=true
-  if (!player.hidden && !player.passenger && !player.car && insideCar(player, { ...pos, yaw, variant:c.variant,model:c.model,bike:c.bike }, 0.34)) {
+      insideCar(space,pos,.6))blocked=true
+  if (!player.hidden && !player.passenger && !player.car && insideCar(player,pos,.34)) {
     if (!blocked && abs(speed) > 4 && !(life.hurtUntil > life.time)) {
       life.hooks.damage?.(clamp(abs(speed) * 1.6, 6, 36))
       life.hooks.knockdown?.(c,speed)
@@ -626,15 +627,18 @@ export function moveCar(life, c, player, dt, speed, steering) {
   }
   for (const ped of streetBodies(life)) {
     if (blocked) break
-    if (ped.hp<=0&&ped!==life.emergency?.person||distance2(pos,ped)>42||!atVehicleLevel(ped,c))continue
+    if (distance2(pos,ped)>42||ped.hp<=0&&ped!==life.emergency?.person||!atVehicleLevel(ped,c))continue
     const motor=ped.scooter?.ai?.proxy
     if(motor)blocked=collision(c,pos,yaw,motor)
-    else blocked=insideCar(ped,{...pos,yaw,variant:c.variant,model:c.model,bike:c.bike},.32)
+    else blocked=insideCar(ped,pos,.32)
   }
   c.brake = blocked || c.speed - speed > 1.42 * dt
   c.speed = blocked ? 0 : speed
   if (blocked) return false
-  Object.assign(c, pos, { yaw })
+  c.x=pos.x
+  c.z=pos.z
+  c.ground=pos.ground
+  c.yaw=yaw
   return true
 }
 

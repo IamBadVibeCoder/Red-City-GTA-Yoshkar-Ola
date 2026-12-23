@@ -45,7 +45,14 @@ export function fixedPost(life,c,q,dir){
 // committing a step. Only pairs whose bounding circles overlap reach this.
 export function collision(c, pos, yaw, b, margin=0) {
   const dx = b.x - pos.x, dz = b.z - pos.z
-  if (!margin && dx * dx + dz * dz > (b.transit || c.transit || b.variant===4 || c.variant===4 ? 158 : c.variant===2||b.variant===2?65:30)) return false
+  if(!margin){
+    const d=dx*dx+dz*dz
+    // Outside the largest existing test (two buses), no model lookup
+    // is needed. A manoeuvre with a margin still goes straight to SAT.
+    if(d>158)return false
+    if(d>30&&!(b.transit||c.transit||b.variant===4||c.variant===4)&&
+      (d>65||!(c.variant===2||b.variant===2)))return false
+  }
   if(abs((c.ground||0)-(b.ground||0))>3.74)return false
   const ux = sin(yaw), uz = -cos(yaw), vx = sin(b.yaw), vz = -cos(b.yaw)
   const a = abs(ux * vx + uz * vz), k = abs(ux * vz - uz * vx)

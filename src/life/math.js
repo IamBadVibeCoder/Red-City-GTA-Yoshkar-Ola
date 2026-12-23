@@ -58,9 +58,13 @@ export function atVehicleLevel(p,car){
   return !p.swimming&&y<=2.65&&y>=-1.94
 }
 export function insideCar(p, car, pad = 0) {
-  if(p.ground!=null?!atVehicleLevel(p,car):p.swimming)return false
   const x = p.x - car.x, z = p.z - car.z
-  if (x * x + z * z > ((car.variant === 4 ? 6.27 : car.variant===2&&car.model?4.07:2.73) + pad*1.41) ** 2) return false
+  // Reject distant cars before loading the variant and height. The bus
+  // envelope bounds all three existing horizontal tests for every pad.
+  const d=x*x+z*z
+  if(d>(6.27+abs(pad)*1.41)**2)return false
+  if (d > ((car.variant === 4 ? 6.27 : car.variant===2&&car.model?4.07:2.73) + pad*1.41) ** 2) return false
+  if(p.ground!=null?!atVehicleLevel(p,car):p.swimming)return false
   const ux = sin(car.yaw), uz = -cos(car.yaw)
   return abs(x * ux + z * uz) < vehicleLength(car) * 0.5 + pad &&
     abs(z * ux - x * uz) < vehicleWidth(car) * 0.5 + pad

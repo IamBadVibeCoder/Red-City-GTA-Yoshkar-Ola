@@ -15,7 +15,8 @@ const grassCode=`
   float soil=texture2D(rcVariation,groundXZ*.006).r;
   float patches=texture2D(rcVariation,groundXZ*.023).r;
   float tone=clamp(soil*.6+patches*.64,.0,1.);
-  vec3 original=max(vec3(.016),texture2D(map,vMapUv).rgb);
+  // map_fragment already sampled this texel before the coarse grass blend.
+  vec3 original=max(vec3(.016),sampledDiffuseColor.rgb);
   vec3 mottled=mix(mixGrass,original,smoothstep(.15,.83,tone));
   outgoingLight*=clamp(mottled/original,.5,1.52)*mix(vec3(.68,.73,.77),vec3(1.34,1.31,1.08),tone);
   float trampled=cover.g*mask*.48;

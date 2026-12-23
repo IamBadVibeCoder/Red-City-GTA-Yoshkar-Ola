@@ -1,8 +1,8 @@
 import {Box3,Matrix4,Sphere} from 'three'
+import {Footprint} from './footprint.js'
 
-// One draw per material. The index order already groups windows by facade
-// and props by street. Trim complete runs at the two ends of the buffer,
-// without moving vertices or modifying depth ties in the middle.
+// The index order groups windows by facade and props by street. Preserve
+// this order (including depth ties) when omitting off-screen geometry.
 const depthViews=new WeakSet()
 const spans=new WeakMap()
 const identity=new Matrix4()
@@ -11,6 +11,7 @@ const sphere=new Sphere(),transform=new Matrix4()
 // and reflection passes. Pack bounds into a single buffer to avoid thousands
 // of extra Vector3 objects on every neighbourhood change.
 const step=3*48
+const minGap=step*3
 const sample=new Box3()
 function touches(frustum,list,i){
   const n=i*6
@@ -66,10 +67,11 @@ function blocks(g,margin){
 }
 
 function clipped(frustum){
-  const {list,whole,eye,shadow}=spans.get(this)
+  const {list,whole,eye,shadow,canPack}=spans.get(this)
   const g=this.geometry
   const depth=depthViews.has(frustum)
   const draw=depth?shadow:eye,span=depth&&g.userData.depthRange
+  draw.view=null
   draw.start=span?span.from:0
   draw.end=span?span.from+span.count:g.index.count
   if(!this.matrixWorld.equals(identity))return frustum.intersectsObject(this)
@@ -80,13 +82,23 @@ function clipped(frustum){
   while(j>i&&!touches(frustum,list,j))j--
   draw.start=Math.max(draw.start,i*step)
   draw.end=Math.min(draw.end,(j+1)*step)
+  if(canPack&&draw.end-draw.start>=minGap*2){
+    // Shadows have their own frustum and no terrain vertex displacement.
+    // For the colour pass retain any height at a potentially visible XZ.
+    draw.view=depth?frustum:(draw.ground??=new Footprint()).set(frustum)
+  }
   return true
 }
 // Only materials whose own shader already discards every fragment beyond
 // range.y are eligible. Ground relief changes the vertical coordinate, so
 // testing horizontal distance alone is conservative. Never apply this to
 // shadow maps, override materials or local-space meshes.
-const limits=new WeakMap()
+const limits=new WeakMap(),groundEdges=new WeakMap()
+// The edge of the detailed terrain is centred on the main camera even
+// when a reflection is drawn from a different point.
+export function registerGroundEdge(material,plane){
+  groundEdges.set(material,plane)
+}
 export function registerOuterFade(material,range){
   limits.set(material,range)
 }
@@ -96,27 +108,92 @@ function beyond(list,i,x,z,r2){
   return dx*dx+dz*dz>r2
 }
 function direct(renderer,scene,camera,geometry,material){
-  const {eye,list}=spans.get(this)
-  let {start,end}=eye
-  const limit=material&&limits.get(material)?.value?.y
+  const data=spans.get(this),{eye,list}=data
+  let {start,end}=eye,x=0,z=0,r2=0
+  const plane=groundEdges.get(material)?.value
+  const limit=plane?.w??limits.get(material)?.value?.y
   if(limit>0&&camera?.isPerspectiveCamera&&!camera.isArrayCamera&&
      !scene?.overrideMaterial&&this.matrixWorld.equals(identity)){
     const m=camera.matrixWorld.elements
-    const x=m[12],z=m[14],r2=(limit+5)**2
+    x=plane?.x??m[12];z=plane?.y??m[14];r2=(limit+5)**2
     let i=Math.floor(start/step),j=Math.ceil(end/step)-1
     while(i<=j&&beyond(list,i,x,z,r2))i++
     while(j>i&&beyond(list,j,x,z,r2))j--
     start=Math.min(end,Math.max(start,i*step))
     end=Math.min(end,(j+1)*step)
   }
-  this.geometry.setDrawRange(start,end-start)
+  const view=!scene?.overrideMaterial&&!material?.wireframe&&!camera?.isArrayCamera&&this.frustumCulled&&eye.view
+  select(this.geometry,data,start,end,view,false,x,z,r2)
 }
 function depth(){
-  const {start,end}=spans.get(this).shadow
-  this.geometry.setDrawRange(start,end-start)
+  const data=spans.get(this),{start,end,view}=data.shadow
+  select(this.geometry,data,start,end,this.frustumCulled&&view,true,0,0,0)
 }
 function restore(){
-  this.geometry.setDrawRange(0,spans.get(this).full)
+  const g=this.geometry,data=spans.get(this)
+  if(data.packed)g.index.array=data.original
+  g.setDrawRange(0,data.full)
+}
+
+// Large batches can wrap around the camera. Keep one draw and reuse a
+// same-size scratch buffer only if a hidden run separates visible spans.
+// The original index array is restored for raycasts and the next pass.
+function select(g,data,start,end,view,depth,x,z,r2){
+  const list=data.list,index=g.index
+  let gap=-1,count=0,dirty=false,segments=0
+  if(view&&end-start>=minGap){
+    for(let i=Math.floor(start/step);i*step<end;i++){
+      const k=i*6
+      const visible=depth?touches(view,list,i):
+        (!(r2&&beyond(list,i,x,z,r2))&&view.intersectsBox(list[k],list[k+2],list[k+3],list[k+5]))
+      if(!visible){
+        if(gap<0)gap=Math.max(start,i*step)
+      }else if(gap>=0){
+        if(gap===start||i*step-gap>=minGap){
+          if(gap>start){
+            if(!data.runs){
+              data.original=index.array
+              data.buffer=new index.array.constructor(index.count)
+              data.runs=new Uint32Array(2+list.length/3)
+            }
+            if(data.runs[segments]!==start||data.runs[segments+1]!==gap)dirty=true
+            data.runs[segments++]=start;data.runs[segments++]=gap
+          }
+          start=i*step
+        }
+        gap=-1
+      }
+    }
+    if(gap>=0)end=gap
+  }
+  if(!segments){
+    if(data.packed){
+      index.clearUpdateRanges()
+      index.needsUpdate=true
+      data.packed=false
+    }
+    g.setDrawRange(start,end-start)
+    return
+  }
+  const {runs,buffer,original}=data
+  if(!data.packed||dirty||data.length!==segments||runs[segments]!==start||runs[segments+1]!==end){
+    runs[segments]=start;runs[segments+1]=end
+    // Pack backwards to keep the end of the last visible span. In
+    // particular, retain the colour-only trim beyond a shadow prefix.
+    for(let k=segments;k>=0;k-=2){
+      const a=runs[k],b=runs[k+1]
+      count+=b-a
+      buffer.set(original.subarray(a,b),end-count)
+    }
+    data.count=count
+    data.length=segments
+    index.clearUpdateRanges()
+    index.addUpdateRange(end-count,count)
+    index.needsUpdate=true
+  }
+  data.packed=true
+  index.array=buffer
+  g.setDrawRange(end-data.count,data.count)
 }
 
 export function clipStatic(mesh,margin=.05){
@@ -125,6 +202,9 @@ export function clipStatic(mesh,margin=.05){
   if(!g.index||g.attributes.position.itemSize!==3||g.attributes.position.isInterleavedBufferAttribute||
     g.drawRange.start||g.drawRange.count<g.index.count||g.index.count<3*64)return mesh
   const data=blocks(g,margin)
+  // Pond borrows horizon geometry directly, bypassing our draw callbacks.
+  // Keep the entire GPU index intact for those proxies and material groups.
+  data.canPack=!mesh.material?.userData?.distant&&!Array.isArray(mesh.material)&&!g.groups.length
   data.eye={start:0,end:g.index.count}
   const range=g.userData.depthRange
   data.shadow={start:range?.from??0,end:range?range.from+range.count:g.index.count}

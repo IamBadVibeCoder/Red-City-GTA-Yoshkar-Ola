@@ -1,4 +1,5 @@
 import {streetTexture} from './textures.js'
+import {Footprint} from './footprint.js'
 import {trunkRadii} from '../geo/wood.js'
 import * as T from 'three'
 import trees from './grove.json' with {type:'json'}
@@ -91,6 +92,80 @@ export function treeMix(shader,zone,near){
       (near?'if(threshold<depthMix)discard;':'if(threshold>=depthMix)discard;'))
 }
 
+// Ground relief and pitched cameras can move the crowns vertically. Only
+// reject an instance whose full horizontal footprint misses the view.
+const footprint=new Footprint(),identity=new T.Matrix4(),sources=new WeakMap()
+function treeSource(mesh){
+  const {position,uv,bend}=mesh.geometry.attributes
+  let crown=0,stem=0
+  for(let i=0;i<position.count;i++){
+    const r=Math.hypot(position.getX(i),position.getZ(i)),y=position.getY(i)
+    if(uv.getX(i)>.75&&y<2.4)stem=Math.max(stem,r)
+    // See the shader below. |lean| <= .5 and the wind amplitude is
+    // at most 1.47 * (0.191 + 1.23) * 1.29 < 3 with weather.wind <= 1.
+    const sway=.077*Math.max(0,y-1.08)+3*(.008*Math.max(0,y-1.6)+.066*bend.getX(i)+.006*Math.max(0,y-3))
+    crown=Math.max(crown,r+sway)
+  }
+  const n=mesh.instanceMatrix.count
+  const source={crown,stem,count:0,slots:new Int32Array(n),radius:new Float32Array(n),
+    matrices:new Float32Array(n*16),colors:new Float32Array(n*3),roots:new Float32Array(n)}
+  sources.set(mesh,source)
+  return source
+}
+function changed(mesh){
+  mesh.instanceMatrix.needsUpdate=true
+  mesh.instanceColor.needsUpdate=true
+  mesh.geometry.attributes.rootScale.needsUpdate=true
+}
+// Grove.update writes the full candidate list only when a tile or the
+// player's location changes. Keep this order for every subsequent view.
+function rememberTrees(mesh){
+  const source=sources.get(mesh)??treeSource(mesh)
+  source.count=mesh.count
+  if(!mesh.count)return
+  source.matrices.set(mesh.instanceMatrix.array)
+  source.colors.set(mesh.instanceColor.array)
+  source.roots.set(mesh.geometry.attributes.rootScale.array)
+  const a=source.matrices
+  for(let i=0;i<source.count;i++){
+    const k=16*i
+    const scale=Math.sqrt(Math.max(a[k]**2+a[k+2]**2,a[k+8]**2+a[k+10]**2))
+    source.radius[i]=scale*(source.crown+source.stem*Math.max(0,source.roots[i]-1))
+    source.slots[i]=i
+  }
+  changed(mesh)
+}
+function packTrees(mesh,view){
+  const s=sources.get(mesh)
+  if(!s)return false
+  const m=mesh.instanceMatrix.array,c=mesh.instanceColor?.array,r=mesh.geometry.attributes.rootScale.array
+  let count=0,dirty=false
+  for(let i=0;i<s.count;i++){
+    const k=i*16
+    if(view&&!view.intersectsCircle(s.matrices[k+12],s.matrices[k+14],s.radius[i]))continue
+    if(s.slots[count]!==i){
+      for(let j=0;j<16;j++)m[count*16+j]=s.matrices[k+j]
+      for(let j=0;j<3;j++)c[count*3+j]=s.colors[i*3+j]
+      r[count]=s.roots[i]
+      s.slots[count]=i
+      dirty=true
+    }
+    count++
+  }
+  if(dirty)changed(mesh)
+  mesh.count=count
+  return count>0
+}
+function restoreTrees(mesh){return packTrees(mesh,null)}
+// Three calls intersectsFrustum before uploading attributes on each
+// render. Water, mirrors and the street get independent selections.
+// A shadow caster could be submitted twice in the same render.
+function selectTrees(frustum){
+  if(!this.boundingSphere)this.computeBoundingSphere()
+  if(this.castShadow||!this.matrixWorld.equals(identity))return restoreTrees(this)
+  return packTrees(this,footprint.set(frustum))
+}
+
 export class Grove{
   constructor(scene,clock,pine){
     this.pine=pine
@@ -138,7 +213,7 @@ export class Grove{
       const o=new T.InstancedMesh(geo,id===3||id===4?spruce:m,96)
       o.count=0
       o.name='Деревья рядом'
-      o.frustumCulled=false
+      o.intersectsFrustum=selectTrees
       o.receiveShadow=true
       o.instanceMatrix.setUsage(T.DynamicDrawUsage)
       scene.add(o)
@@ -169,7 +244,7 @@ export class Grove{
           const larger=new T.InstancedMesh(o.geometry,o.material,o.count*2)
           larger.count=o.count
           larger.name=o.name
-          larger.frustumCulled=false
+          larger.intersectsFrustum=selectTrees
           larger.receiveShadow=true
           larger.instanceMatrix.setUsage(T.DynamicDrawUsage)
           larger.instanceMatrix.array.set(o.instanceMatrix.array)
@@ -197,11 +272,7 @@ export class Grove{
         this.visibleCount++
       }
     }
-    for(const o of this.groups)if(o.count){
-      o.instanceMatrix.needsUpdate=true
-      o.instanceColor.needsUpdate=true
-      o.geometry.attributes.rootScale.needsUpdate=true
-    }
+    for(const o of this.groups)rememberTrees(o)
   }
 }
 const white=new T.Color(0xffffff)
