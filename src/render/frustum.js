@@ -1,3 +1,4 @@
+import {blocked,screen,facade,envelope} from './occlusion82.js'
 import {Box3,Matrix4,Sphere} from 'three'
 import {Footprint} from './footprint.js'
 
@@ -38,13 +39,14 @@ export function trackDepth(light){
   depthViews.add(light.shadow.getFrustum())
 }
 
-function blocks(g,margin,pad=margin){
+function blocks(g,margin,pad=margin,occludable=false){
   const pos=g.attributes.position.array,idx=g.index.array
   const whole=new Box3(),list=new Float64Array(6*Math.ceil(idx.length/step))
   // Keep the original three-dimensional bounds for sun and coarse tests.
   // Four narrower XZ ranges let the eye drop individual hidden facades
   // without tightening the vertical test on terrain displaced by shaders.
   const horizontal=new Float32Array(4*Math.ceil(idx.length/strip))
+  const vertical=occludable?new Float32Array(horizontal.length):null
   const box=new Box3(),coarse=new Box3()
   let offset=0
   for(let start=0;start<idx.length;start+=strip){
@@ -63,6 +65,11 @@ function blocks(g,margin,pad=margin){
     const slot=start/strip*4
     horizontal[slot]=low.x-pad;horizontal[slot+1]=low.z-pad
     horizontal[slot+2]=high.x+pad;horizontal[slot+3]=high.z+pad
+    if(vertical){
+      vertical[slot]=low.y-.05
+      vertical[slot+1]=high.y+.05
+      envelope(low.x-.2,low.z-.2,high.x+.2,high.z+.2,vertical,slot+2)
+    }
     coarse.union(box)
     if(end<idx.length&&end%step)continue
     whole.union(coarse)
@@ -74,7 +81,7 @@ function blocks(g,margin,pad=margin){
   }
   if(!g.boundingBox)g.boundingBox=whole.clone()
   if(!g.boundingSphere)g.boundingSphere=whole.getBoundingSphere(new Sphere())
-  return {list,horizontal,whole:whole.expandByScalar(margin),full:g.drawRange.count}
+  return {list,horizontal,vertical,whole:whole.expandByScalar(margin),full:g.drawRange.count}
 }
 
 function clipped(frustum){
@@ -171,7 +178,8 @@ function direct(renderer,scene,camera,geometry,material){
       z=camera.matrixWorld.elements[14]
     }
   }
-  select(this.geometry,data,start,end,view,false,x,z,r2,inner)
+  const masks=screen.eye===camera&&data.vertical?screen:null
+  select(this.geometry,data,start,end,view,false,x,z,r2,inner,masks)
 }
 function depth(){
   const data=spans.get(this),{start,end,view}=data.shadow
@@ -211,14 +219,14 @@ export function clipGroundGrid(mesh){
 // Large batches can wrap around the camera. Keep one draw and reuse a
 // same-size scratch buffer only if a hidden run separates visible spans.
 // The original index array is restored for raycasts and the next pass.
-function select(g,data,start,end,view,depth,x,z,r2,inner=0){
+function select(g,data,start,end,view,depth,x,z,r2,inner=0,masks=null){
   const list=data.list,index=g.index
   const span=depth?step:strip,skip=depth?minGap:strip*2
   let gap=-1,count=0,dirty=false,segments=0
   if(view&&end-start>=skip){
     for(let i=Math.floor(start/span);i*span<end;i++){
       const visible=depth?touches(view,list,i):visibleStrip(view,data.horizontal,i*4,x,z,r2,inner)
-      if(!visible){
+      if(!visible||masks&&blocked(masks,data.horizontal,data.vertical,i)){
         if(gap<0)gap=Math.max(start,i*span)
       }else if(gap>=0){
         if(gap===start||i*span-gap>=skip){
@@ -268,12 +276,14 @@ function select(g,data,start,end,view,depth,x,z,r2,inner=0){
   g.setDrawRange(end-data.count,data.count)
 }
 
-export function clipStatic(mesh,margin=.05,horizontalMargin=margin){
+const opaque=new Set(['district','details','plain','brick','panel','brickwork','retail','workshop','cottage','ornament','factory','skyline'])
+export function clipStatic(mesh,margin=.05,horizontalMargin=margin,kind){
   if(!mesh||!mesh.isMesh||mesh.isSkinnedMesh||mesh.isInstancedMesh||!mesh.frustumCulled)return mesh
   const g=mesh.geometry
   if(!g.index||g.attributes.position.itemSize!==3||g.attributes.position.isInterleavedBufferAttribute||
     g.drawRange.start||g.drawRange.count<g.index.count||g.index.count<3*64)return mesh
-  const data=blocks(g,margin,horizontalMargin)
+  const data=blocks(g,margin,horizontalMargin,opaque.has(kind))
+  if(kind==='district')facade(mesh,data,step,touches)
   // Pond borrows horizon geometry directly, bypassing our draw callbacks.
   // Keep the entire GPU index intact for those proxies and material groups.
   data.canPack=!mesh.material?.userData?.distant&&!Array.isArray(mesh.material)&&!g.groups.length
@@ -292,7 +302,7 @@ export function clipStatic(mesh,margin=.05,horizontalMargin=margin){
 // Only the Horizon/Pond pair opts into sharing a packed index. Preserve
 // the original 3D margins. The XZ-only test needs just 10 cm of padding.
 export function clipSkyline(mesh){
-  clipStatic(mesh,64,.1)
+  clipStatic(mesh,64,.1,'skyline')
   const data=spans.get(mesh)
   if(!data)return
   data.skyline=data.canPack=true

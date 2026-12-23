@@ -943,7 +943,7 @@ export class District {
       const surface=mat[name==='venue'?'plain':name]
       const casts=!['tar','soil','court','arenaFloor','schoolFloor','net','stripes','river','paving','lawn','ballast','walkGlass','displayGlass','plaza'].includes(name)
       const mesh=batch instanceof AreaBatch?yield* batch.buildSurface(surface,target,casts):batch.build(surface,target,casts)
-      clipStatic(mesh,['leaves','shrubs','spruce'].includes(name)?.83:.05)
+      clipStatic(mesh,['leaves','shrubs','spruce'].includes(name)?.83:.05,undefined,name)
       yield
     }
     for(let at=0;at<this.signs.length;at+=64) {
