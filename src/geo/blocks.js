@@ -160,6 +160,10 @@ export function alignCivic(b) {
   // two residential storeys. Retain the original number of levels.
   if(b.name==='Эссен'&&b.addr==='улица Кирова, 6'&&b.p.length===90){
     b.retailCentre='essen'
+    // The parking entrance is one covered forecourt. The narrow parallel
+    // fingers are outlines of the entrance lanes, not two full-height wings.
+    // Keep both outer piers and the original door jambs (vertices 36, 37).
+    b.p=[...b.p.slice(0,42),...b.p.slice(44,46),...b.p.slice(72)]
     if(b.h===6.8)b.h=14.264
   }
   if(b.name==='Форум'&&b.addr==='улица Карла Маркса, 99'&&b.p.length===66){

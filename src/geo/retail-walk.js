@@ -6,7 +6,7 @@ import {bayWidth,bayDepth} from './parking.js'
 const frontage={
   forum:{0:4.091,1:3.819,2:3.681,3:3.683,5:4.419,24:3.172,25:3.469,26:3.492,
     27:3.522,28:3.629,29:4.756,30:5.247,31:4.691,32:4.094},
-  essen:{7:5.4,15:8.16},
+  essen:{7:5.4,15:8.16,17:4.7,19:5.8,26:4.7,28:5.4},
   market:{0:5.86,1:5.86,2:5.86,3:5.86},
   trade:{5:3.71,6:4.15,7:3.17},
   planet:{10:5.61,11:5.71,12:7.18,13:8,14:8,15:7.18,16:5.71,17:5.34},
@@ -121,6 +121,12 @@ export function frontageIndex(world,Layer){
     if(!walks)continue
     b.shopWalks=[]
     const cars=world.near(b.x,b.z,Math.hypot(b.right-b.left,b.bottom-b.top)*.5+17,'parking')
+    if(b.retailCentre==='essen'){
+      // One continuous paved route under the canopy, aligned with the car
+      // park. The two slightly angled door jambs would leave a wedge of grass.
+      const e=edge(b.p,19),a=e.point(e.length,-17.94),c=e.point(e.length+10.66,-17.94)
+      pavedStrip(layer,b,[a.x,a.z,c.x,c.z],0,23,cars)
+    }
     if(b.forecourt)pavedStrip(layer,b,b.forecourt,0,b.forecourtDepth||8.589,cars)
     for(const i in walks)pavedStrip(layer,b,b.p,+i,walks[i],cars)
   }

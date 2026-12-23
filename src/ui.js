@@ -191,7 +191,9 @@ export class UI extends Hud{
   directory(d){
     if(!this.open('directory'))return
     const g=this.g
-    panel(this.layer,d.b.addr||'Общий вход',d.tenants.map((t,i)=>action('room'+i,'door',t.name,g.goal?.venue===t.name?'Цель':venueHours(t,g).label)).join(''),()=>this.close())
+    const hall=d.arcadeEntry?action('gallery','door',d.arcadeEntry.name+' · Галерея',venueHours(d.arcadeEntry,g).label):''
+    panel(this.layer,d.b.addr||'Общий вход',hall+d.tenants.map((t,i)=>action('room'+i,'door',t.name,g.goal?.venue===t.name?'Цель':venueHours(t,g).label)).join(''),()=>this.close())
+    if(hall)bind('gallery',()=>{this.close();g.visit(d,d.arcadeEntry)})
     d.tenants.forEach((t,i)=>bind('room'+i,()=>{this.close();g.visit(d,t)}))
   }
   insideDirectory(food=false){

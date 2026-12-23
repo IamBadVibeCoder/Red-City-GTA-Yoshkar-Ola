@@ -1,113 +1,10 @@
+import {essen,essenEntrance} from './essen83.js'
 import {torgExterior} from './torg58.js'
 import {services,serviceDoor} from './household56.js'
 import {planet,zelen,lenta} from './retail-west.js'
 import {Wall} from './masonry.js'
 import {white,stone,graphite,trim,cyan,blue,grey,lights,iron,byDoor,
   apron,plane,panel,detail,label,stock,glass,surround,ledge,entrance,body} from './retail-base.js'
-
-function mosaic(w,x,y,d,width,h,n){
-  const step=width/n
-  for(let i=0;i<n;i++)
-    panel(w,32+(i%4),x+(i+.5)*step-width*.5,y,d,step+.016,h,i%3?0xe2f3df:0xf4ffec)
-}
-function essenLetters(w,u,y,d,scale=1){
-  // Separate freestanding roof letters and their steel support frame.
-  const strokes={
-    'Э':[[0,.86,.27,1],[.27,1,.75,1],[.75,1,.96,.77],[.96,.77,.96,.244],
-      [.96,.244,.72,0],[.72,0,.23,0],[.23,0,0,.149],[.28,.512,.96,.512]],
-    'С':[[.9,.881,.69,1],[.69,1,.262,1],[.262,1,.039,.791],[.039,.791,.039,.213],
-      [.039,.213,.248,0],[.248,0,.68,0],[.68,0,.92,.162]],
-    'Е':[[.89,0,.046,0],[.046,0,.046,1],[.046,1,.89,1],[.046,.511,.826,.511]],
-    'Н':[[.045,0,.045,1],[.89,0,.89,1],[.045,.501,.89,.501]]
-  }
-  const text='ЭССЕН'
-  w.box(iron,u,y-.22,d,12.747*scale,.138,.139)
-  for(let i=0;i<text.length;i++){
-    const x=u+(i-2.4)*2.517*scale
-    w.box(iron,x+.766*scale,y+.714,d-.195,.077,2.216*scale,.069)
-    for(const [a,b,c,t] of strokes[text[i]])
-      w.bar(0xdc342b,[x+a*1.937*scale,y+2.526*b*scale,d],[x+c*1.937*scale,y+2.526*t*scale,d],.227*scale,5)
-  }
-}
-function portal(w,u,width,h,d){
-  const l=u-width*.5,r=u+width*.5
-  glass(w,u,.099,width,3.54,h-2.799,Math.ceil(width/2.871),0xa8bdd8)
-  stock(w,u,.114,width,.228,3.55,-1)
-  w.box(blue,u,4.75,.287,width,2.015,.616)
-  w.box(0x143a5e,u,3.676,.379,width,.179,.83)
-  w.box(cyan,u-1.773,(h-2.441)*.5,.394,.791,h-2.441,.777)
-  ledge(w,u,d+.21,width,11.319,0x597581)
-  w.box(0x337365,u,h-1.413,d*.5,width,3.126,d)
-  mosaic(w,u,h-1.419,d+.017,width,3.17,Math.ceil(width/4.919))
-  for(const [x,side] of [[l,-1],[r,1]]){
-    const wide=side===-1?4.636:1.889
-    const center=x+.5*wide*side
-    w.box(0x356d65,center,(h+.097)*.5,.173,wide,h+.1,.361)
-    mosaic(w,center,h*.5,.363,wide,h,1)
-    w.box(0x28746c,center,h-1.457,d*.5,wide,3.175,d)
-    mosaic(w,center,h-1.458,d+.021,wide,3.174,1)
-  }
-  essenLetters(w,u,h+.413,.291)
-  if(w.detail){
-    for(let i=0;i<7;i++){
-      const x=u+width*(i-3)/7.75
-      w.box(graphite,x,h-.049,d*.5,.114,.201,d+.29)
-      w.box(lights,x,h-.196,d-.081,.255,.077,.263)
-    }
-  }
-}
-function essen(g,b,detail){
-  const h=b.h
-  for(let i=0;i<b.p.length/2;i++){
-    const w=plane(g,b,i,detail),L=w.width
-    body(w,h,i>17&&i<44?5:3)
-    if(i===15){
-      const center=-9.014
-      stock(w,0,.076,L,.254,3.61,-1)
-      glass(w,0,.047,L,5.613,10.223,Math.ceil(L/3.727))
-      portal(w,center,41.41,h,1.821)
-      for(const [u,t,bg] of [[23.34,'Спортмастер','#165597'],[34.79,'СИН','#a32f26'],[-37.654,'М.Видео','#c22529']]){
-        label(w,u,u<0?12.967:11.86,u<0?.589:.241,u<0?5.532:10.092,1.472,t,bg,true)
-      }
-      for(let j=0;j<4;j++){
-        const X=center-24.96-1.797*j
-        const height=[10.627,11.821,9.844,10.624][j]
-        w.box(white,X,height*.5,.314,1.352,height,.312)
-        panel(w,56+j,X,height*.5,.479,1.167,height-.679)
-      }
-    }else if(i===7){
-      stock(w,0,.088,L,.14,3.551,-1)
-      glass(w,0,.09,L,5.284,h-1.146,7)
-      w.box(blue,0,4.368,1.412,L,1.402,3.014)
-      w.box(0x376a61,0,h-1.604,1.259,L,2.629,2.596)
-      mosaic(w,0,h-1.573,2.586+.026,L,2.625,4)
-      essenLetters(w,0,h+.277,.331,.938)
-    }else if([1,5,9,13,14,43].includes(i)){
-      w.rect(0xba5535,0,h*.5,.041,L,3.244)
-      w.rect(0x5b412f,0,h*.5+1.655,.061,L,.166)
-      if(L>20){
-        glass(w,0,.075,L*.86,3.891,5.371,Math.ceil(L/3.255),0x6d899a)
-        if(i===1||i===13)label(w,0,9.689,.171,15,2.16,i===1?'М.Видео':'Перекрёсток',i===1?'#af2828':'#307a4b',true)
-      }
-    }else if(i===3||i===11){
-      glass(w,0,.131,L,3.648,h-1.157,5)
-      w.box(0x134566,0,3.829,.077,L,.488,.375)
-    }else if(i===19||i===42||i===44){
-      const n=Math.floor(L/6.63)
-      for(let j=0;j<n;j++){
-        const x=L*((j+.5)/n-.5)
-        panel(w,36,x,2.118,.07,4.207,4.236)
-        detail&&w.rect(iron,x,.526,.108,4.207,.128)
-        surround(w,trim,x,.094,4.251,4.418,0)
-      }
-    }
-  }
-  const east=plane(g,b,7,detail)
-  east.box(0x6b787b,23.587,h+.733,-41.37,182.664,1.569,57.865)
-  if(detail){
-    for(let i=0;i<10;i++)east.box(0xc3c2b9,12.932+i*8.404,h+2.037,-35.829,5.02,1.092,3.188)
-  }
-}
 
 function marketArch(w,x,width,h){
   const base=h-2.671,r=width*.43
@@ -214,7 +111,8 @@ export function shoppingCenter(g,b,detail){
   if(detail){
     for(const d of b.doors)if(!d.extra||d.retailEntry){
       if(b.retailCentre==='services'&&serviceDoor(g,d))continue
-      entrance(g,d,b.retailCentre==='forum'||b.retailCentre==='essen'&&d.mapped)
+      if(b.retailCentre==='essen'&&essenEntrance(g,d))continue
+      entrance(g,d,b.retailCentre==='forum')
     }
     for(const d of b.porches){
       if(b.doors.some(v=>Math.hypot(v.x-d.x,v.z-d.z)<2.091))continue

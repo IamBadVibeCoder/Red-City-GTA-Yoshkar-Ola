@@ -903,7 +903,7 @@ export class Run {
     if(counter)return [this.entranceLabel(counter,counter.tenants[0],'Заказать'),'streetFood',counter]
     if(door){
       const list=door.tenants
-      return [entryDelay(this)||(door.retailEntry?this.entranceLabel(door,door.retailEntry.tenant):door.extra?'Войти · '+door.label:list.length===1?this.entranceLabel(door,list[0]):'Выбрать вход · '+list.length),'door',door]
+      return [entryDelay(this)||(door.retailEntry?this.entranceLabel(door,door.retailEntry.tenant):door.extra?'Войти · '+door.label:list.length===1?this.entranceLabel(door,list[0]):'Выбрать вход · '+(list.length+(door.arcadeEntry?1:0))),'door',door]
     }
     if(this.life.wanted&&!this.chase&&!['escape','fight'].includes(q?.kind)&&this.life.canSurrender?.(p))
       return ['Сдаться полиции','surrender']

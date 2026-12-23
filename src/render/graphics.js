@@ -1,3 +1,4 @@
+import {collect,screen as wallMask} from './occlusion82.js'
 import {Relief} from './relief.js'
 import {uploadActive} from './instance-changes.js'
 import {tunnelCamera} from '../geo/quay-underpasses.js'
@@ -176,6 +177,61 @@ export class Graphics {
       this.camera.updateProjectionMatrix()
     }
     this.resize();addEventListener('resize',this.resize)
+  }
+  // Only process a very small batch while the player is still in the menu.
+  // Never wait on compilation in the click handler or simulation.
+  primeShaders(stop){
+    const {scene,renderer:r,camera,film}=this
+    const stats=this.warmStats={programs:0,mainMs:0,peak:0,complete:false,batches:0}
+    const unique=new Set(),pending=[]
+    const start=performance.now()
+    const schedule=()=>requestAnimationFrame(()=>setTimeout(batch,0))
+    let setup=false
+    const batch=()=>{
+      if(stop()||document.hidden||r.getContext().isContextLost())return
+      const t=performance.now(),saved=r.getRenderTarget()
+      try{
+        const jobs=[]
+        if(!setup){
+          this.relief.prepare()
+          scene.traverseVisible(o=>{
+            if(!(o.isMesh||o.isLine||o.isPoints||o.isSprite)||!o.material)return
+            const a=o.geometry?.attributes
+            const key=[o.material.id??o.uuid,o.isInstancedMesh,o.isSkinnedMesh,!!o.instanceColor,
+              !!a?.color,!!a?.tangent,!!o.geometry?.morphAttributes?.position].join('/')
+            if(unique.has(key))return
+            unique.add(key)
+            pending.push(o)
+          })
+          if(this.q){
+            const {x,y}=r.getDrawingBufferSize(film.dims)
+            film.buffer??=new T.WebGLRenderTarget(x,y,{
+              colorSpace:T.SRGBColorSpace,depthTexture:new T.DepthTexture(x,y,T.UnsignedIntType)})
+            jobs.push(r.compileAsync(film.quad,film.cam))
+          }
+          setup=true
+        }
+        if(this.q)r.setRenderTarget(film.buffer)
+        // Traverse references without adding them to a temporary group.
+        do{
+          const part=pending.splice(0,2)
+          const refs={traverse(fn){for(const o of part)fn(o)},traverseVisible(){}}
+          jobs.push(r.compileAsync(refs,camera,scene))
+        }while(pending.length&&performance.now()-t<3)
+        stats.programs=r.info.programs.length
+        stats.batches++
+        Promise.all(jobs).then(()=>{
+          if(pending.length)schedule()
+          else {stats.complete=true;stats.elapsedMs=performance.now()-start}
+        }).catch(e=>{stats.failure=e.message})
+      }catch(e){stats.failure=e.message}
+      finally{
+        r.setRenderTarget(saved)
+        const took=performance.now()-t
+        stats.mainMs+=took;stats.peak=Math.max(stats.peak,took)
+      }
+    }
+    schedule()
   }
   quality(q){
     if(q===this.q)return
@@ -743,7 +799,11 @@ export class Graphics {
       scene.add(this.items.root)
     }
     if(!s.room)this.relief.prepare()
-    this.film.render(this.renderer,scene,this.camera,this.q,this.scale)
+    if(!s.room)collect(this.terrain,this.camera,this.box,this.relief.uniforms)
+    try{
+      this.film.render(this.renderer,scene,this.camera,this.q,this.scale)
+      this.wallStats=wallMask
+    }finally{wallMask.eye=null}
     // Each interior owns and disposes its children. The pooled props belong
     // to the renderer and must survive the transition back to the street.
     this.items?.root.removeFromParent()

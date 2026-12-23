@@ -1,3 +1,4 @@
+import {embeddedShell} from './embedded-shells83.js'
 import {pushkinShops77} from './pushkina77.js'
 import {nurseryEntry77} from './eshkinina77.js'
 import {eshkininaEntry76} from './eshkinina76.js'
@@ -238,7 +239,26 @@ function structure(g,o,base,h,style,wall,cap,near,shape,extra){
 import {parkGateModel} from './park-gate.js'
 import {tractStore} from './tract.js'
 import {balloonStore,palace} from './park-buildings.js'
+// Four office windows on the otherwise blank end wall of the apartment
+// block. The two long sides already have windows in the parent mesh.
+function officeFront83(g,d){
+  const wall=new Wall(g.use('plain'),d.x,d.z,Math.atan2(-d.nx,d.nz))
+  for(const [i,x] of [-7,-3.5,3.5,7].entries()){
+    wall.rect(0x524c45,x,1.69,.046,2.77,1.73)
+    const pane=(u,y)=>wall.point(x+u,y,.069)
+    g.use('district').quad(0xfffcf6,pane(-1.32,.89),pane(1.32,.89),
+      pane(1.32,2.49),pane(-1.32,2.49),tileUV(31+i%3,i+1))
+    wall.box(0xdcd9d1,x,.814,.087,2.83,.069,.189)
+  }
+}
 export function building(g,b,detail) {
+  if(embeddedShell(b)){
+    if(detail&&b.id===10604){
+      officeFront83(g,b.doors[0])
+      entrance(g,b.doors[0],b)
+    }
+    return
+  }
   if(b.oraya74&&b.id===85)return magnit74(g,b,detail)
   if(b.proletarskaya72)return proletarskayaWalls72(g,b,detail)
   if(b.orayaWood)return orayaWoodWalls(g,b,detail)
@@ -943,7 +963,7 @@ export class District {
       const surface=mat[name==='venue'?'plain':name]
       const casts=!['tar','soil','court','arenaFloor','schoolFloor','net','stripes','river','paving','lawn','ballast','walkGlass','displayGlass','plaza'].includes(name)
       const mesh=batch instanceof AreaBatch?yield* batch.buildSurface(surface,target,casts):batch.build(surface,target,casts)
-      clipStatic(mesh,['leaves','shrubs','spruce'].includes(name)?.83:.05)
+      clipStatic(mesh,['leaves','shrubs','spruce'].includes(name)?.83:.05,undefined,name)
       yield
     }
     for(let at=0;at<this.signs.length;at+=64) {

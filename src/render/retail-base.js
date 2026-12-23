@@ -133,6 +133,9 @@ function entrance(g,d,custom,recess=0){
       if(n)label(w,u,1.836-i*.292,.329,width-.047,.256,n,'#33414b')
     }
   }
+  entranceWalk(g,d)
+}
+export function entranceWalk(g,d){
   if(d.b){
     const q=approachPath(g.world,d)
     let p=d,distance=0

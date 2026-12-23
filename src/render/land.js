@@ -24,7 +24,8 @@ import {railway} from './railway.js'
 import {edges,crossing} from './streets.js'
 import {boulevard} from './avenue.js'
 import {Horizon,fadeMaterial,band,farRange} from './visibility.js'
-import {promenade,earthChunks,zone} from './coast.js'
+import {groundShapes} from './area-ground.js'
+import {AreaStream} from './area-stream.js'
 import * as T from 'three'
 import {District} from './buildings.js'
 import {gradedBuilding} from './grade-buildings.js'
@@ -101,14 +102,6 @@ function roadway(group,s,detail){
     }
   }
 }
-const areaMats={
-  water:['river',0xd1e8fa,-.044,5],
-  square:['paving',0xe8c9b0,-.021,3.8],parking:['tar',0xfbf3f0,-.027,6.2],
-  park:['lawn',0xd3cd96,-.061,4.7],forest:['lawn',0x839656,-.078,6.2],
-  grass:['lawn',0xc7d6a5,-.05,4.3],playground:['lawn',0xcbcf98,-.034,5],
-  industrial:['tar',0xcbbbb3,-.081,6],sand:['sand',0xfff8e9,-.062,10],
-  pitch:['lawn',0x76c095,-.041,5],farmland:['lawn',0xb7af85,-.069,8]
-}
 export class Terrain {
   active=new Map()
   queue=[]
@@ -127,6 +120,14 @@ export class Terrain {
     fadeMaterial(m.details,this.detailEdge)
     this.surface=new T.Group();scene.add(this.surface)
     this.setQuality(1)
+    this.areaStream=new AreaStream(world,()=>{
+      const g=new District(world)
+      g.surfExtent={}
+      g.canopy=[]
+      boulevard(g,tree)
+      return {batches:g.batches,canopy:g.canopy}
+    })
+    this.areaStats=this.areaStream.stats
   }
   setQuality(q){
     if(q===this.q)return
@@ -208,29 +209,13 @@ export class Terrain {
   }
   *areas(p,q,r,mesh){
     const shapes=new District(this.world)
-    shapes.groundGrid={extent:{x:p.x,z:p.z,r:r+270}}
-    shapes.surfExtent={x:p.x,z:p.z,r:farRange[q]+221}
-    shapes.canopy=mesh.userData.canopy=[]
-    yield* earthChunks(shapes,p,farRange[q]+230)
-    yield
-    if(Math.hypot(p.x-2436,p.z+477)<r+180)boulevard(shapes,tree)
-    if(Math.hypot(p.x-1211,p.z+71)<r+290)promenade(shapes)
-    yield
-    let count=0
-    for(const a of this.world.near(p.x,p.z,r+175,'areas')){
-      const style=areaMats[a.type]
-      if(style)zone(shapes,a,style)
-      if(++count%12===0||a.type==='water')yield
-    }
-    const near=this.world.sites.underpasses?.filter(q=>Math.abs(p.x-q.x)<r+318&&Math.abs(p.z-q.z)<r+318)
-    if(near?.length)cutUnderpasses(shapes,near)
-    const cellar=this.world.sites.moduleStair60
-    if(cellar&&Math.abs(p.x-cellar.x)<r+318&&Math.abs(p.z-cellar.z)<r+318)cutUnderpasses(shapes,[cellar])
+    yield* groundShapes(shapes,p,farRange[q],r,group=>boulevard(group,tree))
+    mesh.userData.canopy=shapes.canopy
     if(shapes.batches.has('schoolFloor'))schoolTexture70(this.material.schoolFloor)
     yield* shapes.meshes(this.material,mesh)
     for(const child of mesh.children)child.castShadow=false
   }
-  plan(p,angle=p.yaw||0){
+  plan(p,angle=p.yaw||0,force=false){
     this.focus={x:p.x,z:p.z}
     const r=this.range
     this.backdrop.plan(p,this.q,angle)
@@ -266,10 +251,11 @@ export class Terrain {
       this.lastArea={...this.focus,q:this.q}
       const mesh=new T.Group()
       this.groundWork={mesh,parts:this.areas(this.lastArea,this.q,r,mesh)}
+      if(!force)this.areaStream?.request(this.groundWork,this.lastArea,farRange[this.q],r)
     }
   }
   stream(end){
-    if(this.groundWork){
+    if(this.groundWork&&(!this.groundWork.ticket||this.areaStream.resolve(this,end))){
       if(!complete(this.groundWork,end))return
       disposeGroup(this.surface)
       this.surface=this.groundWork.mesh
@@ -292,7 +278,7 @@ export class Terrain {
     // A hard relocation (load, transit, fast travel) gets a coherent first frame.
     if(!this.focus||dist(p,this.focus)>135)force=true
     const end=force?Infinity:performance.now()+[2.2,3.3,4][this.q]
-    if(force||dist(p,this.focus)>27)this.plan(p,angle)
+    if(force||dist(p,this.focus)>27)this.plan(p,angle,force)
     this.stream(end)
     if(force||performance.now()<end)this.backdrop.advance(end,force)
     this.crowns.update(this,p)

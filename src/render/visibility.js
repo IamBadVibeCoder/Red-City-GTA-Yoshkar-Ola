@@ -1,3 +1,4 @@
+import {embeddedShell} from './embedded-shells83.js'
 import {sombatheiDistance} from './sombathei.js'
 import {leninSkyline} from './lenin-horizon.js'
 import {clipSkyline,staticTile,registerOuterFade} from './frustum.js'
@@ -57,6 +58,7 @@ export function band(a,b){return {value:new T.Vector2(a,b)}}
 const tones=[0xbab4ac,0xbcae9a,0xaea7a3,0xbabbb9,0xc0b19f,0xdbccc0]
 import {parkGateDistance} from './park-gate.js'
 export function silhouette(batch,b){
+  if(embeddedShell(b))return
   if(b.parkGate)return parkGateDistance(batch)
   if(b.sombathei)return sombatheiDistance(batch,b)
   if(b.id===29742||b.coffeeHouse)return // Independent landmark layers include a distant version.

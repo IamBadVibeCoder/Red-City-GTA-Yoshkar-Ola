@@ -45,6 +45,7 @@ export class Game extends Run {
   prime(stop){
     const {renderer,scene}=this.graphics
     primeStreets(renderer,scene.environment,stop)
+    this.graphics.primeShaders(stop)
   }
   start(free,wedding=false,state){
     if(this.started)return

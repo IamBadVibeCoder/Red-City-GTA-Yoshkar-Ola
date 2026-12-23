@@ -19,6 +19,10 @@ const additional=[['VR Zone','indoor_playground'],['Остров Сокрови�
 export function essenShops54(w,contains){
   const b=w.buildings[29040],d=w.doors[2040]
   if(!w.sites.angling53||!b||d?.b!==b||!d.tenants.some(t=>t.name==='Эссен'))return []
+  // The Kirova entrance has its own shop list. Add the same gallery as
+  // a choice without duplicating tenants or renumbering saved shop slots.
+  const front=w.doors[2042]
+  if(front?.b===b)front.arcadeEntry=d.tenants.find(t=>t.name==='Эссен')
   const list=listedBranches(w,contains,additional.map(([name,type])=>[name,type,'essen54',[[29040,'улица Кирова, 6',2040]]]))
   for(const t of list)t.branchHours='10:00-22:00'
   // Preserve the original street entrances and room keys, even for stores on

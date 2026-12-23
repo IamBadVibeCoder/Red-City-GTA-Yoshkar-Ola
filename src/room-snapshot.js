@@ -202,7 +202,7 @@ function resolve(g,save){
     const same=door.tenants.find(t=>t.name===previous[1]&&t.type===(previous[3]||save.type))
     if(same)return {door,tenant:same}
   }
-  const alt=door.retailEntry?.tenant
+  const alt=door.retailEntry?.tenant??door.arcadeEntry
   const tenant=(alt&&alt.name===save.name&&alt.type===save.type?alt:door.tenants.find(t=>t.name===save.name&&t.type===save.type))??
     (door.type==='residential'||door.theme==='residential'||door.porch?{name:door.label,type:'residential'}:null)
   if(tenant&&tenant.type===save.type)return {door,tenant}
