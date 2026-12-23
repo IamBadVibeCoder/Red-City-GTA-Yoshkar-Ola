@@ -1,4 +1,5 @@
 import {clipInstances} from './frustum.js'
+import {changedSlot} from './instance-changes.js'
 import * as T from 'three'
 import {bodyGeometry} from '../vehicles/body.js'
 import {distant} from '../vehicles/fleet.js'
@@ -15,6 +16,7 @@ function create(c,mid,material){
   main.setAttribute('rcPaint',new T.BufferAttribute(diff,3))
   steel.dispose()
   const batch=new T.InstancedMesh(main,material,256)
+  batch.parkedSlots=[]
   batch.instanceMatrix.setUsage(T.DynamicDrawUsage)
   batch.receiveShadow=true
   batch.count=0
@@ -55,17 +57,23 @@ export class Parked {
           this.scene.add(b)
         }
         if(b.count>=b.instanceMatrix.count)continue
-        view.makeRotationY(-c.yaw).setPosition(c.x,.015,c.z)
-        b.setMatrixAt(b.count,view)
-        b.setColorAt(b.count++,tone.set(c.color))
+        // Slot order still follows the live parking map. An arrival, damage
+        // or a change of LOD can move an unchanged car to a different slot.
+        const i=b.count++,slot=b.parkedSlots[i]??={}
+        if(slot.x!==c.x||slot.z!==c.z||slot.yaw!==c.yaw){
+          slot.x=c.x;slot.z=c.z;slot.yaw=c.yaw
+          view.makeRotationY(-c.yaw).setPosition(c.x,.015,c.z)
+          b.setMatrixAt(i,view)
+          changedSlot(b.instanceMatrix,i)
+        }
+        if(slot.paint!==c.color||typeof c.color!=='number'){
+          slot.paint=c.color
+          b.setColorAt(i,tone.set(c.color))
+          changedSlot(b.instanceColor,i)
+        }
         if(d<80**2)active(c,d,false)
       }
     }
-    for(const b of this.batches.values()){
-      b.visible=b.count>0
-      if(!b.visible)continue
-      b.instanceMatrix.needsUpdate=true
-      b.instanceColor.needsUpdate=true
-    }
+    for(const b of this.batches.values())b.visible=b.count>0
   }
 }

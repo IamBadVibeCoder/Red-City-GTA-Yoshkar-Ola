@@ -12,6 +12,7 @@ const sphere=new Sphere(),transform=new Matrix4()
 // of extra Vector3 objects on every neighbourhood change.
 const step=3*48
 const minGap=step*3
+const strip=step/4
 const sample=new Box3()
 function touches(frustum,list,i){
   const n=i*6
@@ -37,15 +38,19 @@ export function trackDepth(light){
   depthViews.add(light.shadow.getFrustum())
 }
 
-function blocks(g,margin){
+function blocks(g,margin,pad=margin){
   const pos=g.attributes.position.array,idx=g.index.array
   const whole=new Box3(),list=new Float64Array(6*Math.ceil(idx.length/step))
-  const box=new Box3()
+  // Keep the original three-dimensional bounds for sun and coarse tests.
+  // Four narrower XZ ranges let the eye drop individual hidden facades
+  // without tightening the vertical test on terrain displaced by shaders.
+  const horizontal=new Float32Array(4*Math.ceil(idx.length/strip))
+  const box=new Box3(),coarse=new Box3()
   let offset=0
-  for(let start=0;start<idx.length;start+=step){
+  for(let start=0;start<idx.length;start+=strip){
     box.makeEmpty()
     const low=box.min,high=box.max
-    const end=Math.min(start+step,idx.length)
+    const end=Math.min(start+strip,idx.length)
     for(let i=start;i<end;i++){
       const n=idx[i]*3,x=pos[n],y=pos[n+1],z=pos[n+2]
       if(x<low.x)low.x=x
@@ -55,15 +60,21 @@ function blocks(g,margin){
       if(y>high.y)high.y=y
       if(z>high.z)high.z=z
     }
-    whole.union(box)
-    box.expandByScalar(margin)
-    low.toArray(list,offset)
-    high.toArray(list,offset+3)
+    const slot=start/strip*4
+    horizontal[slot]=low.x-pad;horizontal[slot+1]=low.z-pad
+    horizontal[slot+2]=high.x+pad;horizontal[slot+3]=high.z+pad
+    coarse.union(box)
+    if(end<idx.length&&end%step)continue
+    whole.union(coarse)
+    coarse.expandByScalar(margin)
+    coarse.min.toArray(list,offset)
+    coarse.max.toArray(list,offset+3)
     offset+=6
+    coarse.makeEmpty()
   }
   if(!g.boundingBox)g.boundingBox=whole.clone()
   if(!g.boundingSphere)g.boundingSphere=whole.getBoundingSphere(new Sphere())
-  return {list,whole:whole.expandByScalar(margin),full:g.drawRange.count}
+  return {list,horizontal,whole:whole.expandByScalar(margin),full:g.drawRange.count}
 }
 
 function clipped(frustum){
@@ -82,7 +93,7 @@ function clipped(frustum){
   while(j>i&&!touches(frustum,list,j))j--
   draw.start=Math.max(draw.start,i*step)
   draw.end=Math.min(draw.end,(j+1)*step)
-  if(canPack&&draw.end-draw.start>=minGap*2){
+  if(canPack&&draw.end-draw.start>=(depth?minGap*2:step)){
     // Shadows have their own frustum and no terrain vertex displacement.
     // For the colour pass retain any height at a potentially visible XZ.
     draw.view=depth?frustum:(draw.ground??=new Footprint()).set(frustum)
@@ -93,7 +104,23 @@ function clipped(frustum){
 // range.y are eligible. Ground relief changes the vertical coordinate, so
 // testing horizontal distance alone is conservative. Never apply this to
 // shadow maps, override materials or local-space meshes.
-const limits=new WeakMap(),groundEdges=new WeakMap()
+const limits=new WeakMap(),groundEdges=new WeakMap(),skylines=new WeakMap()
+// The inner part of the distant skyline is already fully discarded by
+// its coverage shader. Account for the maximum possible terrain rise,
+// *including* the camera's local tangent, before omitting any triangles.
+export function registerSkyline(material,range,uniforms){
+  skylines.set(material,{range,uniforms})
+}
+function innerRadius(layer,camera,box){
+  const {rcPlane,rcTilt,rcElevations}=layer.uniforms
+  const m=camera.matrixWorld.elements,p=rcPlane.value,t=rcTilt.value
+  const radius=layer.range.value.x-5
+  if(radius<=0)return 0
+  const rise=rcElevations.value.userData.amplitude+Math.abs(96-p.z)+
+    (radius+Math.hypot(m[12]-p.x,m[14]-p.y))*Math.hypot(t.x,t.y)
+  const dy=rise+Math.max(Math.abs(box.min.y-m[13]),Math.abs(box.max.y-m[13]))
+  return Math.max(0,radius*radius-dy*dy)
+}
 // The edge of the detailed terrain is centred on the main camera even
 // when a reflection is drawn from a different point.
 export function registerGroundEdge(material,plane){
@@ -107,9 +134,22 @@ function beyond(list,i,x,z,r2){
   const dx=Math.max(0,list[n]-x,x-list[n+3]),dz=Math.max(0,list[n+2]-z,z-list[n+5])
   return dx*dx+dz*dz>r2
 }
+function visibleStrip(view,a,k,x,z,r2,inner){
+  const l=a[k],t=a[k+1],r=a[k+2],b=a[k+3]
+  if(!view.intersectsBox(l,t,r,b))return false
+  if(r2){
+    const dx=Math.max(0,l-x,x-r),dz=Math.max(0,t-z,z-b)
+    if(dx*dx+dz*dz>r2)return false
+  }
+  if(inner){
+    const dx=Math.max(x-l,r-x),dz=Math.max(z-t,b-z)
+    if(dx*dx+dz*dz<inner)return false
+  }
+  return true
+}
 function direct(renderer,scene,camera,geometry,material){
   const data=spans.get(this),{eye,list}=data
-  let {start,end}=eye,x=0,z=0,r2=0
+  let {start,end}=eye,x=0,z=0,r2=0,inner=0
   const plane=groundEdges.get(material)?.value
   const limit=plane?.w??limits.get(material)?.value?.y
   if(limit>0&&camera?.isPerspectiveCamera&&!camera.isArrayCamera&&
@@ -123,7 +163,15 @@ function direct(renderer,scene,camera,geometry,material){
     end=Math.min(end,(j+1)*step)
   }
   const view=!scene?.overrideMaterial&&!material?.wireframe&&!camera?.isArrayCamera&&this.frustumCulled&&eye.view
-  select(this.geometry,data,start,end,view,false,x,z,r2)
+  if(view&&data.skyline&&camera?.isPerspectiveCamera){
+    const layer=skylines.get(material)
+    if(layer){
+      inner=innerRadius(layer,camera,this.geometry.boundingBox)
+      x=camera.matrixWorld.elements[12]
+      z=camera.matrixWorld.elements[14]
+    }
+  }
+  select(this.geometry,data,start,end,view,false,x,z,r2,inner)
 }
 function depth(){
   const data=spans.get(this),{start,end,view}=data.shadow
@@ -135,31 +183,55 @@ function restore(){
   g.setDrawRange(0,data.full)
 }
 
+// The distant ground is a flat grid translated in 32 m increments. Its
+// vertex shader bends it vertically, so clipping its original bounding
+// box against the lens could remove an entire hillside. Project each
+// camera onto XZ instead, and translate its half-planes into grid space.
+function gridView(frustum){
+  const {eye}=spans.get(this),m=this.matrixWorld.elements
+  eye.view=null
+  transform.copy(this.matrixWorld).setPosition(0,0,0)
+  if(transform.equals(identity)){
+    const view=eye.view=eye.ground.set(frustum)
+    const l=view.lines
+    for(let i=0;i<view.length;i+=3)l[i+2]+=l[i]*m[12]+l[i+1]*m[14]
+  }
+  return true
+}
+export function clipGroundGrid(mesh){
+  const g=mesh.geometry,data=blocks(g,.1)
+  data.eye={start:0,end:g.index.count,ground:new Footprint()}
+  spans.set(mesh,data)
+  mesh.frustumCulled=true
+  mesh.intersectsFrustum=gridView
+  mesh.onBeforeRender=direct
+  mesh.onAfterRender=restore
+}
+
 // Large batches can wrap around the camera. Keep one draw and reuse a
 // same-size scratch buffer only if a hidden run separates visible spans.
 // The original index array is restored for raycasts and the next pass.
-function select(g,data,start,end,view,depth,x,z,r2){
+function select(g,data,start,end,view,depth,x,z,r2,inner=0){
   const list=data.list,index=g.index
+  const span=depth?step:strip,skip=depth?minGap:strip*2
   let gap=-1,count=0,dirty=false,segments=0
-  if(view&&end-start>=minGap){
-    for(let i=Math.floor(start/step);i*step<end;i++){
-      const k=i*6
-      const visible=depth?touches(view,list,i):
-        (!(r2&&beyond(list,i,x,z,r2))&&view.intersectsBox(list[k],list[k+2],list[k+3],list[k+5]))
+  if(view&&end-start>=skip){
+    for(let i=Math.floor(start/span);i*span<end;i++){
+      const visible=depth?touches(view,list,i):visibleStrip(view,data.horizontal,i*4,x,z,r2,inner)
       if(!visible){
-        if(gap<0)gap=Math.max(start,i*step)
+        if(gap<0)gap=Math.max(start,i*span)
       }else if(gap>=0){
-        if(gap===start||i*step-gap>=minGap){
+        if(gap===start||i*span-gap>=skip){
           if(gap>start){
             if(!data.runs){
               data.original=index.array
               data.buffer=new index.array.constructor(index.count)
-              data.runs=new Uint32Array(2+list.length/3)
+              data.runs=new Uint32Array(2+data.horizontal.length/2)
             }
             if(data.runs[segments]!==start||data.runs[segments+1]!==gap)dirty=true
             data.runs[segments++]=start;data.runs[segments++]=gap
           }
-          start=i*step
+          start=i*span
         }
         gap=-1
       }
@@ -196,12 +268,12 @@ function select(g,data,start,end,view,depth,x,z,r2){
   g.setDrawRange(end-data.count,data.count)
 }
 
-export function clipStatic(mesh,margin=.05){
+export function clipStatic(mesh,margin=.05,horizontalMargin=margin){
   if(!mesh||!mesh.isMesh||mesh.isSkinnedMesh||mesh.isInstancedMesh||!mesh.frustumCulled)return mesh
   const g=mesh.geometry
   if(!g.index||g.attributes.position.itemSize!==3||g.attributes.position.isInterleavedBufferAttribute||
     g.drawRange.start||g.drawRange.count<g.index.count||g.index.count<3*64)return mesh
-  const data=blocks(g,margin)
+  const data=blocks(g,margin,horizontalMargin)
   // Pond borrows horizon geometry directly, bypassing our draw callbacks.
   // Keep the entire GPU index intact for those proxies and material groups.
   data.canPack=!mesh.material?.userData?.distant&&!Array.isArray(mesh.material)&&!g.groups.length
@@ -215,6 +287,26 @@ export function clipStatic(mesh,margin=.05){
   mesh.onBeforeShadow=depth
   mesh.onAfterShadow=restore
   return mesh
+}
+
+// Only the Horizon/Pond pair opts into sharing a packed index. Preserve
+// the original 3D margins. The XZ-only test needs just 10 cm of padding.
+export function clipSkyline(mesh){
+  clipStatic(mesh,64,.1)
+  const data=spans.get(mesh)
+  if(!data)return
+  data.skyline=data.canPack=true
+}
+export function mirrorSkyline(mesh){
+  const data=spans.get(mesh)
+  if(data?.skyline&&data.packed){
+    // restore() already put the CPU array back. Force the full upload
+    // before Pond uses this geometry through its separate proxy.
+    const index=mesh.geometry.index
+    index.clearUpdateRanges()
+    index.needsUpdate=true
+    data.packed=false
+  }
 }
 
 // A group of bicycles or parked cars can straddle two streets. Avoid a

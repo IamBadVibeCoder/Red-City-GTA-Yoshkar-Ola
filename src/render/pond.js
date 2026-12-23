@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {distantStreet} from './horizon-windows.js'
+import {mirrorSkyline} from './frustum.js'
 
 // Compact reflection scene for the lowest preset. It borrows geometry,
 // including the nearby skyline hidden from the normal street camera. The
@@ -43,7 +44,10 @@ export class Pond {
       const mesh=group.children[0]
       if(!mesh)continue
       const {x,z}=mesh.geometry.boundingSphere.center
-      if((x-eye.x)**2+(z-eye.z)**2<=491**2)this.use(mesh.geometry,this.city)
+      if((x-eye.x)**2+(z-eye.z)**2<=491**2){
+        mirrorSkyline(mesh)
+        this.use(mesh.geometry,this.city)
+      }
     }
     landmarks?.reflect(eye,this.useLandmark)
     for(let i=this.count;i<this.pool.length;i++){

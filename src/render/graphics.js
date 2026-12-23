@@ -1,4 +1,5 @@
 import {Relief} from './relief.js'
+import {uploadActive} from './instance-changes.js'
 import {tunnelCamera} from '../geo/quay-underpasses.js'
 import {portraitLight} from './people.js'
 import {updateSets} from '../blues/sets.js'
@@ -387,7 +388,7 @@ export class Graphics {
       const fade=d<35*35?1:(45-Math.sqrt(d))*.1
       this.shadow(o,(o.ground||0)+.044,span*fade,(span>2?1.69:1.41)*fade,o.angle)
     }
-    this.shadows.instanceMatrix.needsUpdate=true
+    uploadActive(this.shadows)
     const goal=game.goal
     this.beacon.visible=!!(!p.terrace&&!this.examining&&!game.combat&&!game.chase&&goal&&!game.photo&&!game.dialogue&&!room&&dist(goal,p)<140&&!['escape','photo'].includes(goal.kind))
     if(this.beacon.visible){
@@ -414,7 +415,7 @@ export class Graphics {
       this.tmp.updateMatrix()
       ch.setMatrixAt(ch.count++,this.tmp.matrix)
     }
-    ch.instanceMatrix.needsUpdate=true
+    uploadActive(ch)
   }
   blocked(s,x,z,r,ground=s.player.ground||0,rayHeight=0){
     if(s.room)return s.room.blocked(x,z,r,ground)||cameraCrowd(s.room,x,z,rayHeight)

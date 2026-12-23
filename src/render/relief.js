@@ -1,6 +1,6 @@
 import {DataTexture,HalfFloatType,DataUtils,RedFormat,LinearFilter,Vector4,Matrix4,PlaneGeometry,BufferAttribute,Mesh,MeshLambertMaterial,DoubleSide} from 'three'
 import {gradient,elevation,terrainNode} from '../geo/elevation.js'
-import {registerGroundEdge} from './frustum.js'
+import {clipGroundGrid,registerGroundEdge,registerSkyline} from './frustum.js'
 import grid from '../geo/relief-grid.json' with {type:'json'}
 
 // The physical world uses ground-relative coordinates (a bridge starts
@@ -22,10 +22,14 @@ export function inclineLens(camera,x,z){
 function heightTexture(){
   const {w,h}=grid
   const pixels=new Uint16Array(w*h)
+  let amplitude=0
   for(let j=0,k=0;j<h;j++)for(let i=0;i<w;i++){
-    pixels[k++]=DataUtils.toHalfFloat(terrainNode(i,j)-96)
+    const height=terrainNode(i,j)-96
+    amplitude=Math.max(amplitude,Math.abs(height))
+    pixels[k++]=DataUtils.toHalfFloat(height)
   }
   const image=new DataTexture(pixels,w,h,RedFormat,HalfFloatType)
+  image.userData.amplitude=Math.ceil(amplitude)+1
   image.magFilter=image.minFilter=LinearFilter
   image.unpackAlignment=1
   image.needsUpdate=true
@@ -39,6 +43,9 @@ function heightTexture(){
 const reliefFunction=`
 float rcRise(vec2 rcWorldXZ){
   vec2 reliefOffset=rcWorldXZ-rcPlane.xy;
+  // The tangent is exact nearby. Do not fetch a height that smoothstep
+  // multiplies by zero for every vertex of a close car or character.
+  if(dot(reliefOffset,reliefOffset)<rcTilt.z*rcTilt.z-.1)return 0.;
   vec2 hillUV=((rcWorldXZ-vec2(${grid.x}.,${grid.z}.))/${grid.step}.+.5)/vec2(${grid.w}.,${grid.h}.);
   float reliefHeight=96.+texture2D(rcElevations,hillUV).r;
   float hillMix=smoothstep(rcTilt.z,rcTilt.w,length(reliefOffset));
@@ -109,6 +116,7 @@ export class Relief{
     this.scene=scene
     const uniforms=this.uniforms={rcPlane:{value:new Vector4(0,0,95,750)},rcTilt:{value:new Vector4()},
       rcElevations:{value:heightTexture()}}
+    if(terrain.backdrop?.material)registerSkyline(terrain.backdrop.material,terrain.edge,uniforms)
     const material=new MeshLambertMaterial({color:0x6a764f,side:DoubleSide})
     const surface=this.surface=new Mesh(undefined,material)
     surface.frustumCulled=false
@@ -155,6 +163,7 @@ export class Relief{
       trimCentre(mesh,range)
       this.surface.geometry.dispose()
       this.surface.geometry=mesh
+      clipGroundGrid(this.surface)
     }
     const {x,z}=camera.position,g=gradient(x,z,this.grade)
     const water=state.player.swimming||state.player.boat

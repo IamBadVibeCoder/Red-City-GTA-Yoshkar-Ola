@@ -27,14 +27,19 @@ function plainGround(b,x,z,extent,y){
 }
 
 export function earth(g,p,r){
+  for(const _ of earthChunks(g,p,r)){}
+}
+export function* earthChunks(g,p,r){
   const level=-.096,b=g.use('lawn')
   const k=x=>Math.floor(x/step)
   const extent=g.groundGrid?.extent
   const plain=extent&&!b.idx.length&&!g.world.sites.underpasses?.some(q=>
     Math.abs(q.x-p.x)<extent.r+80&&Math.abs(q.z-p.z)<extent.r+80)
+  let pause=b.pos.length+3072*3
   if(plain){
     for(let i=k(p.x-r);i<=k(p.x+r);i++)for(let j=k(p.z-r);j<=k(p.z+r);j++){
       if(!ground[i+':'+j])plainGround(b,i*step,j*step,extent,level)
+      if(b.pos.length>=pause){pause=b.pos.length+3072*3;yield}
     }
     b.levelIndices=b.idx.length
   }
@@ -42,7 +47,10 @@ export function earth(g,p,r){
     if(plain&&!ground[i+':'+j])continue
     const x=i*step,z=j*step
     const patches=ground[i+':'+j]??[{p:[x,z,x+step,z,x+step,z+step,x,z+step]}]
-    for(const a of patches)b.horizontal(0xdbe2c7,a,level,4.9)
+    for(const a of patches){
+      b.horizontal(0xdbe2c7,a,level,4.9)
+      if(b.pos.length>=pause){pause=b.pos.length+3072*3;yield}
+    }
   }
 }
 function shoreline(g,area){

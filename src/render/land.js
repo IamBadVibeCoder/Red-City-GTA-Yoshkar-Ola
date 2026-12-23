@@ -24,7 +24,7 @@ import {railway} from './railway.js'
 import {edges,crossing} from './streets.js'
 import {boulevard} from './avenue.js'
 import {Horizon,fadeMaterial,band,farRange} from './visibility.js'
-import {promenade,earth,zone} from './coast.js'
+import {promenade,earthChunks,zone} from './coast.js'
 import * as T from 'three'
 import {District} from './buildings.js'
 import {gradedBuilding} from './grade-buildings.js'
@@ -211,7 +211,7 @@ export class Terrain {
     shapes.groundGrid={extent:{x:p.x,z:p.z,r:r+270}}
     shapes.surfExtent={x:p.x,z:p.z,r:farRange[q]+221}
     shapes.canopy=mesh.userData.canopy=[]
-    earth(shapes,p,farRange[q]+230)
+    yield* earthChunks(shapes,p,farRange[q]+230)
     yield
     if(Math.hypot(p.x-2436,p.z+477)<r+180)boulevard(shapes,tree)
     if(Math.hypot(p.x-1211,p.z+71)<r+290)promenade(shapes)

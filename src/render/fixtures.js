@@ -2,6 +2,7 @@ import {wasteCart} from './waste.js'
 import {tube as steelTube} from './masonry.js'
 import stage from '../vehicles/live-set.json' with {type:'json'}
 import {clipInstances} from './frustum.js'
+import {changedSlot} from './instance-changes.js'
 import {CrossWires} from './bridge-wires.js'
 import {Stops} from '../vehicles/stops.js'
 import {baton} from './conductor.js'
@@ -254,6 +255,29 @@ const glass=new T.MeshPhongMaterial({vertexColors:true,transparent:true,opacity:
 const unlit=new T.MeshBasicMaterial({})
 const direction=new T.Vector3(),temp=new T.Object3D(),color=new T.Color()
 const lights={green:[0x40ff86,2.68],red:[0xff3732,3.36],amber:[0xffbf23,3.02]}
+
+// Keep the last inputs per draw slot, not per fixture. Streaming can
+// reorder poles, and a crossing can preempt street lights in the same mesh.
+function place(mesh,x,y,z,yaw,sx=1,sy=1,sz=1,tint,brightness=1){
+  if(mesh.count>=mesh.instanceMatrix.count)return
+  const i=mesh.count++,slot=mesh.fixtureSlots[i]??={}
+  if(slot.x!==x||slot.y!==y||slot.z!==z||slot.yaw!==yaw||slot.sx!==sx||slot.sy!==sy||slot.sz!==sz){
+    slot.x=x;slot.y=y;slot.z=z;slot.yaw=yaw
+    slot.sx=sx;slot.sy=sy;slot.sz=sz
+    temp.position.set(x,y,z)
+    temp.rotation.set(0,yaw,0)
+    temp.scale.set(sx,sy,sz)
+    temp.updateMatrix()
+    mesh.setMatrixAt(i,temp.matrix)
+    changedSlot(mesh.instanceMatrix,i)
+  }
+  if(tint!==undefined&&(slot.tint!==tint||slot.brightness!==brightness)){
+    slot.tint=tint;slot.brightness=brightness
+    mesh.setColorAt(i,color.set(tint).multiplyScalar(brightness))
+    changedSlot(mesh.instanceColor,i)
+  }
+}
+
 export class FixtureView {
   meshes={}
   constructor(scene) {
@@ -279,8 +303,10 @@ export class FixtureView {
     }
     this.meshes.glow=new T.InstancedMesh(new T.SphereGeometry(.138,7,5),unlit,256)
     this.meshes.shards=new T.InstancedMesh(new T.TetrahedronGeometry(.088),material,360)
+    this.batches=Object.values(this.meshes)
     for(const [name,mesh] of Object.entries(this.meshes)){
       clipInstances(mesh)
+      mesh.fixtureSlots=[]
       mesh.count=0;mesh.castShadow=!['glow','shards','glass'].includes(name)
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       scene.add(mesh)
@@ -292,7 +318,7 @@ export class FixtureView {
     this.crossWires.update(fixtures)
     this.stops.update(fixtures)
     const m=this.meshes
-    for(const obj of Object.values(m))obj.count=0
+    for(const obj of this.batches)obj.count=0
     // Alternate the red lenses on either side of the crossing. Reserve
     // slots before street lighting fills the shared instanced buffer.
     if(fixtures.railSignals&&fixtures.focus)for(const signal of fixtures.railSignals){
@@ -301,11 +327,7 @@ export class FixtureView {
       const u=(Math.floor(signal.time*2.56)%2?1:-1)*.299
       for(const post of c.posts){
         const x=Math.cos(post.angle),z=Math.sin(post.angle)
-        temp.position.set(post.x+x*u-z*.216,2.238,post.z+z*u+x*.216)
-        temp.rotation.set(0,0,0)
-        temp.scale.setScalar(1.126);temp.updateMatrix()
-        m.glow.setMatrixAt(m.glow.count,temp.matrix)
-        m.glow.setColorAt(m.glow.count++,color.set(0xff2112).multiplyScalar(5.52))
+        place(m.glow,post.x+x*u-z*.216,2.238,post.z+z*u+x*.216,0,1.126,1.126,1.126,0xff2112,5.52)
       }
     }
     if(fixtures.footSignals&&fixtures.focus)for(const signal of fixtures.footSignals){
@@ -314,10 +336,7 @@ export class FixtureView {
       const colour=Math.floor(signal.time*3.13)%2?1.38:5.25
       for(const post of q.posts){
         const d=post.dir*.111
-        temp.position.set(post.x-q.dx*d,1.462+q.ground,post.z-q.dz*d)
-        temp.rotation.set(0,0,0);temp.scale.setScalar(.646);temp.updateMatrix()
-        m.glow.setMatrixAt(m.glow.count,temp.matrix)
-        m.glow.setColorAt(m.glow.count++,color.set(0xff2112).multiplyScalar(colour))
+        place(m.glow,post.x-q.dx*d,1.462+q.ground,post.z-q.dz*d,0,.646,.646,.646,0xff2112,colour)
       }
     }
     for(const o of fixtures.objects.values()){
@@ -328,15 +347,30 @@ export class FixtureView {
       }
       const mesh=o.vergePole?(o.street?m.concreteLit:m.concrete):o.baton?m.baton:o.yellowCross?m.yellowCross:o.timberEdge?m.timberEdge:o.pipeEdge?m.pipeEdge:o.greenSlats?m.greenSlats:o.blueSlats?m.blueSlats:o.ironEdge?m.ironEdge:o.schoolFence?m.schoolFence:m[o.kind]
       if(mesh&&mesh.count>=mesh.instanceMatrix.count||!mesh&&o.hp>0)continue
+      const width=o.kind==='edging'?(o.width??2.45)/2.45:1
+      if(o.hp||!o.fallen){
+        if(o.state&&m.glow.count<256){
+          const [c,h]=lights[o.state]
+          place(m.glow,o.x-o.sin*.21,h+ground,o.z+o.cos*.21,-o.angle,1,1,1,c)
+        }
+        if(o.kind==='standard'&&!(o.vergePole>0)&&night>.25&&m.glow.count<256){
+          place(m.glow,o.x+o.sin*1.65,ground+8.262,o.z-o.cos*1.65,-o.angle,1.05,.29,2.1,0xffcb73,3)
+        }
+        if(o.kind==='lamp'&&night>.25&&m.glow.count<256){
+          place(m.glow,o.x,ground+5.61,o.z,-o.angle,1.59,1.59,1.59,0xffcd6e,2)
+        }
+        place(mesh,o.x,ground+.028,o.z,-o.angle,width)
+        continue
+      }
       const t=o.fallen<0?100:fixtures.clock-o.fallen
-      if(!o.hp&&o.fallen&&o.kind==='cone'){
+      if(o.kind==='cone'){
         const speed=clamp(t/.87,0,1),height=clamp(t/.33,0,1),angle=o.direction||0
         const step=(o.kick||.584)*speed*(2-speed)
         const bounce=Math.abs(Math.sin(speed*Math.PI*2))*(1-speed)*.51
         temp.position.set(o.x+Math.sin(angle)*step,ground+.034+.153*height+bounce,o.z+Math.cos(angle)*step)
         temp.rotation.set(0,angle,0)
         temp.rotateX(height*1.824+.48*bounce)
-      }else if(!o.hp&&o.fallen){
+      }else{
         if(t<1.7){
           const pieces=m.shards
           for(let i=0;i<12&&pieces.count<360;i++) {
@@ -356,38 +390,19 @@ export class FixtureView {
         temp.position.set(o.x,ground+.052,o.z)
         temp.rotation.set(0,-o.angle,0)
         temp.rotateOnWorldAxis(direction.set(Math.cos(o.direction||0),0,-Math.sin(o.direction||0)),angle)
-      }else{
-        temp.position.set(o.x,ground+.028,o.z)
-        temp.rotation.set(0,-o.angle,0)
-        if(o.state&&m.glow.count<256){
-          const [c,h]=lights[o.state]
-          temp.position.set(o.x-o.sin*.21,h+ground,o.z+o.cos*.21)
-          temp.scale.setScalar(1)
-          temp.updateMatrix()
-          m.glow.setMatrixAt(m.glow.count,temp.matrix);m.glow.setColorAt(m.glow.count++,color.set(c))
-          temp.position.set(o.x,ground+.028,o.z)
-        }
-        if(o.kind==='standard'&&!(o.vergePole>0)&&night>.25&&m.glow.count<256){
-          temp.position.set(o.x+o.sin*1.65,ground+8.262,o.z-o.cos*1.65)
-          temp.scale.set(1.05,.29,2.1);temp.updateMatrix()
-          m.glow.setMatrixAt(m.glow.count,temp.matrix);m.glow.setColorAt(m.glow.count++,color.set(0xffcb73).multiplyScalar(3))
-          temp.position.set(o.x,ground+.028,o.z)
-        }
-        if(o.kind==='lamp'&&night>.25&&m.glow.count<256){
-          temp.position.y=ground+5.61;temp.scale.setScalar(1.59);temp.updateMatrix()
-          m.glow.setMatrixAt(m.glow.count,temp.matrix);m.glow.setColorAt(m.glow.count++,color.set(0xffcd6e).multiplyScalar(2))
-          temp.position.y=ground+.028
-        }
       }
-      temp.scale.set(o.kind==='edging'?(o.width??2.45)/2.45:1,1,1)
+      temp.scale.set(width,1,1)
       temp.updateMatrix()
+      // Falling props overwrite a static slot. A restored cone must replace
+      // the fallen transform even when it returns to its original position.
+      mesh.fixtureSlots[mesh.count]=undefined
+      changedSlot(mesh.instanceMatrix,mesh.count)
       mesh.setMatrixAt(mesh.count++,temp.matrix)
     }
-    for(const obj of Object.values(m)){
-      obj.visible=obj.count>0
-      if(!obj.visible)continue
-      obj.instanceMatrix.needsUpdate=true
-      if(obj.instanceColor)obj.instanceColor.needsUpdate=true
+    for(const obj of this.batches)obj.visible=obj.count>0
+    if(m.shards.count){
+      m.shards.instanceMatrix.needsUpdate=true
+      m.shards.instanceColor.needsUpdate=true
     }
   }
 }
@@ -402,6 +417,7 @@ function drawLift(meshes,o,ground){
     temp.rotation.set(0,-o.angle,rotation,'YXZ')
     temp.scale.set(scale,1,1)
     temp.updateMatrix()
+    changedSlot(mesh.instanceMatrix,mesh.count)
     mesh.setMatrixAt(mesh.count++,temp.matrix)
   }
   if(o.baton){

@@ -157,6 +157,7 @@ import {tenantProfile,retailTile} from './retail.js'
 import {civicPaving} from './plazas.js'
 import {entryWalk} from './entry-walk45.js'
 import {DistrictBatch} from './district-batch.js'
+import {AreaBatch} from './area-surface.js'
 import {gateApron} from './gate.js'
 import {gateCourt} from './bridge-gate.js'
 import {templeCourt} from './shore-churches.js'
@@ -923,8 +924,14 @@ export class District {
     this.signs=[]
   }
   use(id){
-    if(!this.batches.has(id))this.batches.set(id,id==='district'||id==='details'||id==='retail'||id==='workshop'||id==='venue'||id==='curtain'||id==='displayGlass'?new DistrictBatch():id==='stripes'?new RoadInk():new Batch())
-    return this.batches.get(id)
+    let batch=this.batches.get(id)
+    if(!batch){
+      if(id==='district'||id==='details'||id==='retail'||id==='workshop'||id==='venue'||id==='curtain'||id==='displayGlass')batch=new DistrictBatch()
+      else if(id==='stripes')batch=new RoadInk()
+      else batch=this.surfExtent?new AreaBatch():new Batch()
+      this.batches.set(id,batch)
+    }
+    return batch
   }
   sign(...args){this.signs.push(args)}
   compile(mat,target){
@@ -933,7 +940,9 @@ export class District {
   *meshes(mat,target){
     for(const [name,batch] of this.batches){
       if(this.groundGrid)yield* terraceChunks(batch,name,this.groundGrid.extent)
-      const mesh=batch.build(mat[name==='venue'?'plain':name],target,!['tar','soil','court','arenaFloor','schoolFloor','net','stripes','river','paving','lawn','ballast','walkGlass','displayGlass','plaza'].includes(name))
+      const surface=mat[name==='venue'?'plain':name]
+      const casts=!['tar','soil','court','arenaFloor','schoolFloor','net','stripes','river','paving','lawn','ballast','walkGlass','displayGlass','plaza'].includes(name)
+      const mesh=batch instanceof AreaBatch?yield* batch.buildSurface(surface,target,casts):batch.build(surface,target,casts)
       clipStatic(mesh,['leaves','shrubs','spruce'].includes(name)?.83:.05)
       yield
     }

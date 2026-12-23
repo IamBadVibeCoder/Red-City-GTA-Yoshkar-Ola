@@ -70,6 +70,33 @@ function atmosphere(scene){
   scene.add(mesh);return mesh
 }
 export {forecast} from '../weather.js'
+// Three r186 stores PCF shadows in a separate depth texture. The required
+// colour attachment is never sampled. Keep it at R8 instead of RGBA8 and
+// leave the depth format, comparison, filtering and camera untouched.
+function sunTarget(sun,r){
+  const shadow=sun.shadow
+  // The 512 px native target was faster on dense streets in mobile WebKit.
+  if(shadow.mapSize.x===512||shadow.map||!sun.castShadow||!r.shadowMap.enabled||!r.shadowMap.autoUpdate||
+     r.shadowMap.type!==T.PCFShadowMap||r.capabilities.reversedDepthBuffer)return
+  const {x,y}=shadow.mapSize
+  const depth=new T.DepthTexture(x,y,T.UnsignedIntType)
+  depth.name=sun.name+'.shadowMap'
+  depth.compareFunction=T.LessEqualCompare
+  depth.minFilter=depth.magFilter=T.LinearFilter
+  const map=new T.WebGLRenderTarget(x,y,{format:T.RedFormat,depthTexture:depth})
+  // drawBuffers is local to this framebuffer. Skip writes and colour
+  // clears on it, including on the first frame. If the context is reset,
+  // default colour writes to R8 are harmless as PCF only reads depth.
+  const gl=r.getContext(),target=r.getRenderTarget()
+  const face=r.getActiveCubeFace(),level=r.getActiveMipmapLevel()
+  try{
+    r.setRenderTarget(map)
+    gl.drawBuffers([gl.NONE])
+    shadow.map=map
+  }finally{
+    r.setRenderTarget(target,face,level)
+  }
+}
 export class Sky {
   constructor(scene) {
     this.scene=scene
@@ -78,6 +105,13 @@ export class Sky {
     scene.fog=new T.FogExp2(0xfde5d3,.004)
     const sun=this.sun=new T.DirectionalLight(0xffde9c,2)
     trackDepth(sun)
+    // The first window or reflection can be rendered before the street.
+    // Leave map null until then so that pass still requests an update.
+    const before=scene.onBeforeRender
+    scene.onBeforeRender=function(r,world,camera,target){
+      before.call(this,r,world,camera,target)
+      sunTarget(sun,r)
+    }
     sun.shadow.mapSize.set(1024,1024)
     Object.assign(sun.shadow.camera,{left:-36,right:36,top:36,bottom:-36,near:1,far:240})
     sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.019;sun.shadow.bias=-.000105
@@ -154,6 +188,8 @@ export class Sky {
         buf.setXYZ(i*2,x,y,z)
         buf.setXYZ(i*2+1,x+dx,y-.39,z+dz)
       }
+      buf.clearUpdateRanges()
+      buf.addUpdateRange(0,count*6)
       buf.needsUpdate=true
       drops.geometry.setDrawRange(0,count*2)
     }

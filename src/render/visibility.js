@@ -1,6 +1,6 @@
 import {sombatheiDistance} from './sombathei.js'
 import {leninSkyline} from './lenin-horizon.js'
-import {clipStatic,staticTile,registerOuterFade} from './frustum.js'
+import {clipSkyline,staticTile,registerOuterFade} from './frustum.js'
 import {octagonDistance} from './octagon.js'
 import {medvedevoCrown} from './med-roofs.js'
 import {campusCrown} from './campus-horizon.js'
@@ -147,25 +147,31 @@ function leafyCrown(g,{x,z,h,kind,angle}){
     g.quad(color,p(.035,.556),p(.247,.386),p(.322,.658),p(.205,.816),undefined,.62)
   }
 }
-function skyline(w,i,j){
+function* skyline(w,i,j){
   const g=new HorizonBatch(),x=i*cell+cell/2,z=j*cell+cell/2
   const inside=(a,b)=>Math.floor(a/cell)===i&&Math.floor(b/cell)===j
+  let pause=4096
   for(const b of w.near(x,z,273,'buildings')){
     if(!inside(b.x,b.z)||b.h<2.8)continue
     silhouette(g,b)
+    if(g.count>=pause){pause=g.count+4096;yield}
   }
   const rng=random(x*227+z)
   for(const p of w.near(x,z,273,'trees')){
     if(inside(p.x,p.z))clump(g,p.x,p.z,7+rng()*6,0x9c7e38,rng()*Math.PI)
+    if(g.count>=pause){pause=g.count+4096;yield}
   }
   if(w.sites?.theatreTrees&&x>825&&x<1424&&z> -662&&z< -149)
     for(const p of w.sites.theatreTrees)if(inside(p.x,p.z))leafyCrown(g,p)
-  const woods=w.near(x,z,273,'areas').filter(a=>a.type==='forest'||a.type==='park')
+  const woods=w.near(x,z,273,'areas').filter(a=>(a.type==='forest'||a.type==='park')&&
+    a.left<x+cell/2&&a.right>x-cell/2&&a.top<z+cell/2&&a.bottom>z-cell/2)
   if(woods.length)for(let k=0;k<415;k++){
+    if(k===208)yield
     const u=x+(rng()-.5)*cell,v=z+(rng()-.5)*cell
     if(woods.some(o=>u>o.left&&u<o.right&&v>o.top&&v<o.bottom&&contains(u,v,o)))
       clump(g,u,v,8+rng()*8,rng()<.7?0x686331:0xb28535,rng()*Math.PI)
   }
+  if(g.count>=2048)yield
   for(const s of w.near(x,z,273,'segments')){
     if(!s.r.drive||!inside((s.a.x+s.b.x)/2,(s.a.z+s.b.z)/2))continue
     // A single inter-village strip can cross a crest. Follow the same
@@ -209,13 +215,27 @@ export class Horizon{
       disposeGroup(old);this.cells.delete(key)
     }
     this.queue.sort((a,b)=>a.d-b.d)
+    if(this.pending){
+      const at=this.queue.findIndex(t=>t.key===this.pending.key)
+      if(at<0)this.pending=null
+      else if(at>0)this.queue.unshift(...this.queue.splice(at,1))
+    }
   }
   advance(end,full){
     while(this.queue.length){
-      const {key,i,j}=this.queue.shift(),group=new T.Group()
-      const batch=skyline(this.world,i,j)
-      const mesh=batch.build(this.material,group,false,false)
-      if(mesh){clipStatic(mesh,64);this.scene.add(staticTile(group))}
+      const {key,i,j}=this.queue[0]
+      // The map and reflection camera see only completely built cells.
+      // Reuse the in-progress cell on the next frame when travelling.
+      if(this.pending?.key!==key)this.pending={key,parts:skyline(this.world,i,j)}
+      const {done,value}=this.pending.parts.next()
+      if(!done){
+        if(!full&&performance.now()>=end)return
+        continue
+      }
+      this.queue.shift()
+      this.pending=null
+      const group=new T.Group(),mesh=value.build(this.material,group,false,false)
+      if(mesh){clipSkyline(mesh);this.scene.add(staticTile(group))}
       this.cells.set(key,group)
       if(!full&&performance.now()>=end)break
     }

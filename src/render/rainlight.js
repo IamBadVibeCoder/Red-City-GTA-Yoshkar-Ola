@@ -1,3 +1,4 @@
+import {uploadActive} from './instance-changes.js'
 import {wake,wakePars,wakeWaves,wakeColour} from './wake.js'
 import {riverLamps} from './river-lamps.js'
 import {Pond} from './pond.js'
@@ -223,14 +224,22 @@ export class RainLight{
     let shining=null
     if(sky.lamps>.01){
       const p=camera.position
-      for(const b of this.bulbs){
+      // Static lamp positions are fixed. From any point within 24 m of
+      // this centre all bulbs in the 374.17 m search fit within 400 m.
+      // Keep original order for ties and recheck broken lamps every frame.
+      if(!this.localBulbs||(p.x-this.lampX)**2+(p.z-this.lampZ)**2>24**2){
+        this.lampX=p.x;this.lampZ=p.z
+        this.localBulbs=this.bulbs.filter(b=>(p.x-b.x)**2+(p.z-b.z)**2<=400**2)
+      }
+      const near=[]
+      for(const b of this.localBulbs){
         b.range=(p.x-b.x)**2+(p.z-b.z)**2
         if(b.standard&&b.range<12000){
           const id='standard_'+Math.round((b.x-.52)*10)+'_'+Math.round((b.z+1.566)*10)
           if(s.fixtures.objects.get(id)?.hp===0)b.range=Infinity
         }
+        if(b.range<140000)near.push(b)
       }
-      const near=this.bulbs.filter(b=>b.range<140000)
       for(const b of s.fixtures.objects.values())if((b.kind==='lamp'||b.street)&&b.hp){
         const range=(b.x-p.x)**2+(b.z-p.z)**2
         if(range<15000)near.push(b.street?{x:b.x+b.sin*1.65,z:b.z-b.cos*1.65,y:8.262+(b.ground||0),range}:{x:b.x,z:b.z,y:5.61+(b.ground||0),range,small:true})
@@ -261,7 +270,7 @@ export class RainLight{
         }else glow(b.x,b.y,b.z,b.rail?1.34:b.small?2.39:2.77)
       }
       m.material.opacity=(.53+.37*sky.night)*sky.lamps
-      m.instanceMatrix.needsUpdate=true
+      uploadActive(m)
     }
     this.riverLamps(shining,camera,!!shining)
     m.visible=m.count>0
@@ -315,6 +324,10 @@ export class RainLight{
         this.pond??=new Pond(sky)
         this.pond.draw(r,probe,sky,terrain.backdrop.cells,landmarks)
       }else r.render(this.scene,probe)
+      // Only colour survives until the next reflection. Tile GPUs may
+      // discard the transient depth buffer before switching targets.
+      const gl=r.getContext()
+      gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER,[gl.DEPTH_ATTACHMENT])
     }finally{
       r.shadowMap.autoUpdate=auto
       r.setRenderTarget(normal)

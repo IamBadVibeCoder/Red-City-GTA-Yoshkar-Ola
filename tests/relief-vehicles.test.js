@@ -9,8 +9,12 @@ test('Кузов, диски, стекло и двери сохраняют од
   const scene=new Scene(),terrain=new Relief(scene,{material:{}})
   const range=band(190,230)
   let doors=0
-  for(const variant of [0,1,2,3,4,5]){
-    const c={x:3450,z:1000,variant,yaw:.14,hp:100,speed:0,color:0x852d32,owned:true,driven:true}
+  // Both the trolley and the bus use chassis 4. A nonexistent sixth
+  // chassis used to produce NaNs without failing the shader assertions.
+  const vehicles=[0,1,2,3,4].map(variant=>({variant}))
+  vehicles.push({variant:4,transit:true,bus:true,shortBus:true,routeNumber:'22К'})
+  for(const model of vehicles){
+    const c={x:3450,z:1000,...model,yaw:.14,hp:100,speed:0,color:0x852d32,owned:true,driven:true}
     const car=makeCar(c)
     fadeModel(car,range)
     scene.add(car)
@@ -21,6 +25,10 @@ test('Кузов, диски, стекло и двери сохраняют од
       if(i===3)c.hp=68
       if(i===4)c.pickupDoors=[]
       poseCar(car,c,1+i*.1)
+      car.traverse(o=>{
+        const positions=o.geometry?.attributes.position
+        if(positions)assert.ok(positions.array.every(Number.isFinite),JSON.stringify(model))
+      })
       terrain.prepare()
       for(const mesh of [d.body,d.wheels,d.glass].filter(Boolean)){
         const shader={...ShaderLib.standard,uniforms:{}}

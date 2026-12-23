@@ -15,10 +15,6 @@ const material=()=>new T.ShaderMaterial({
     varying vec2 uv0;
     float distAt(vec2 uv){return lens.x/(lens.y-texture2D(depth,uv).r);}
     float luma(vec3 x){return dot(x,vec3(.225,.685,.09));}
-    float occlusion(vec2 tex,float z,float b,float range){
-      float a=z-distAt(tex);
-      return smoothstep(b,b+.046,a)*(1.-smoothstep(range*.18,range,a));
-    }
     void main(){
       vec2 uv=uv0;
       vec3 center=texture2D(rgb,uv).rgb;
@@ -36,14 +32,20 @@ const material=()=>new T.ShaderMaterial({
         float b=.016+.0015*z,range=.82+.028*z;
         float shade=0.;
         vec2 axis=vec2(.707,.707);
+        // Expose the five independent pairs to the shader compiler.
+        // Keep the halo loop below intact to preserve its runtime trig.
+        vec2 off;
+        float d1,d2,t,ridge;
+        #pragma unroll_loop_start
         for(int i=0;i<5;i++){
-          vec2 off=axis*(1.15+radius*(.12+float(i)*.18))*inv;
-          float d1=z-distAt(uv+off),d2=z-distAt(uv-off);
-          float t=max(d1,d2);
-          float ridge=smoothstep(.011+b,.073+b,(d1+d2)*.5);
+          off=axis*(1.15+radius*(.12+float(UNROLLED_LOOP_INDEX)*.18))*inv;
+          d1=z-distAt(uv+off);d2=z-distAt(uv-off);
+          t=max(d1,d2);
+          ridge=smoothstep(.011+b,.073+b,(d1+d2)*.5);
           shade+=ridge*smoothstep(b,.085+b,t)*(1.-smoothstep(range*.27,range,t));
           axis=mat2(.362,-.932,.932,.362)*axis;
         }
+        #pragma unroll_loop_end
         col*=1.-min(shade*.116,.45)*(1.-smoothstep(41.,88.,z));
       }
       vec3 halo=vec3(0.);
