@@ -108,3 +108,88 @@ test('Names are green for allies and red for enemies from either perspective',()
     assert.equal(nameColour(a,b),'#ff716b')
   }
 })
+
+test('A hired taxi shows a rider only until exit, including a change to the same taxi as driver',()=>{
+  const {p,n,sent}=client()
+  const cab=p.passenger={hired:true,cab:true,color:0xffbb29,speed:9,yaw:.3}
+  n.move()
+  assert.equal(sent.at(-1).car,'taxi')
+  assert.equal(sent.at(-1).ridingCab,true)
+  assert.equal(sent.at(-1).drop,false)
+  p.passenger=null
+  p.car=cab
+  n.move()
+  assert.equal(sent.at(-1).ridingCab,undefined)
+  const peer={...sent[0],id:2,team:'s'}
+  n.syncEntities({players:[peer],cops:[]})
+  assert.equal(n.actors.get(2).ridingCab,true)
+  n.syncEntities({players:[{...sent[1],id:2,team:'s'}],cops:[]})
+  assert.equal(n.actors.get(2).ridingCab,false)
+})
+
+test('RTT waits for the opening frames, excludes stale replies and retries a missed send',()=>{
+  const {n,sent}=client()
+  n.ui.update=()=>{}
+  n.last=performance.now()
+  n.lastSent=Infinity
+  n.targets=[]
+  n.resetPing()
+  n.tick()
+  n.frame(0.1)
+  n.tick()
+  assert.equal(sent.length,0)
+  n.frame(0.1)
+  const deliver=n.send
+  n.send=()=>false
+  n.tick()
+  assert.equal(n.probe,null)
+  n.send=deliver
+  n.tick()
+  assert.equal(sent[0].t,'ping')
+  n.receive({t:'pong',n:sent[0].n-1})
+  assert.equal(n.ping,null)
+  n.receive({t:'pong',n:sent[0].n})
+  assert.ok(Number.isFinite(n.ping))
+  n.resetPing()
+  n.receive({t:'pong',n:sent[0].n})
+  assert.equal(n.ping,null)
+})
+
+test('A full player car cannot accept an extra passenger, but can change drivers',()=>{
+  const {p,n,g,sent}=client()
+  const peer={id:2,x:3,z:2,y:0,yaw:0,car:'sport',hp:100,speed:0,vehicle:108,share:true}
+  n.peers=[peer]
+  const hints=[]
+  g.hint=s=>hints.push(s)
+  n.rideSeats=new Map([[2,[null,{id:5}]]])
+  assert.equal(n.rideTarget.canBoard,false)
+  assert.equal(n.rideTarget.canSeize,true)
+  n.boardPassenger()
+  assert.equal(hints.length,1)
+  assert.equal(sent.length,0)
+  n.seizeCar()
+  assert.deepEqual(sent.at(-1),{t:'seize',id:2,vehicle:108})
+  n.receive({...peer,t:'seized',paint:0x707070})
+  assert.equal(p.car.model,'sport')
+  assert.equal(p.car.netId,108)
+  assert.equal(g.life.cars.length,1)
+  assert.deepEqual(sent.at(-2),{t:'rideAck',vehicle:108})
+  assert.equal(sent.at(-1).car,'sport')
+  n.receive({t:'ejected',driver:true,vehicle:108,x:4,z:5,yaw:0})
+  assert.equal(p.car,null)
+  assert.equal(g.life.cars.length,0)
+  assert.deepEqual([p.x,p.z],[4,5])
+  assert.equal(sent.at(-1).car,'')
+})
+
+test('A late passenger cancellation does not eject a new local driver',()=>{
+  const {p,n,g,sent}=client()
+  g.hint=()=>{}
+  const car=p.car={variant:0,x:1,z:2,owned:true,driven:true}
+  g.life.cars.push(car)
+  n.receive({t:'ejected',driver:false,vehicle:106,x:9,z:5,yaw:0})
+  assert.equal(p.car,car)
+  assert.deepEqual(g.life.cars,[car])
+  assert.deepEqual([p.x,p.z],[1,2])
+  assert.deepEqual(sent.at(-2),{t:'rideAck',vehicle:106})
+})

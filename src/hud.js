@@ -145,6 +145,7 @@ function objective(g){
   }
   if(p.passenger){
     const c=p.passenger
+    if(c.netRide)return ['Вместе с '+c.driverName]
     return c.doorsOpen?['Остановка · '+(c.lastPlatform?.name||'Вынужденная')]:['Далее · '+c.next.name,dist(p,c.next)]
   }
   if(g.raid)return [raidTask(g)]
@@ -352,9 +353,9 @@ export class Hud {
     const brawl=room&&isMelee(g.weapon)&&g.canBrawlInside
     const tying=p.boat?.transfer||p.boat?.returning||p.boat?.change||p.rail?.mode==='boarding'||p.rail?.mode==='exit'
     const transport=g.rideTarget,driver=g.driverTarget
-    const canRide=!tying&&!g.life.yielding&&!!(p.pullUp||p.boat||p.terrace||p.wheelPass||transport||driver||p.scooter||p.car||p.passenger)
+    const canRide=!tying&&!g.life.yielding&&transport?.host?.canBoard!==false&&!!(p.pullUp||p.boat||p.terrace||p.wheelPass||transport||driver||p.scooter||p.car||p.passenger)
     const aboard=!tying&&!p.ride?.hero&&!!(p.boat||p.car||p.passenger)
-    const canLook=aboard||g.eyeAllowed
+    const canLook=aboard&&!p.passenger?.netRide||g.eyeAllowed
     if(this.eye.hidden===canLook)this.eye.hidden=!canLook
     this.root.classList.toggle('aboard',aboard)
     const activeView=g.eyeActive||g.inCabin||!!p.boat?.inside
@@ -407,6 +408,9 @@ export class Hud {
         p.swimming&&driver?'G  '+driver.label+(transport?'    ·    F  Пассажир':''):
         p.pullUp?'E или пробел  Подтянуться    ·    F  Спрыгнуть':p.boat?'W S  Педали    ·    A D  Руль    ·    V  Вид    ·    F  К причалу':p.swimming?'WASD  Плыть    ·    Shift  Быстрее    ·    Мышь  Обзор':p.terrace?'WASD  Идти    ·    P  Камера    ·    F  В зал':p.wheelPass?'Мышь  Обзор    ·    E  Камера    ·    F  Закончить круг':driver?'G  '+driver.label+(transport?.kind==='bus'?'    ·    F  Пассажир · 40 ₽':''):p.scooter?'W  Вперёд    ·    S  Тормоз    ·    '+(g.settings.keyboardReverse?'R':'S повторно')+'  Назад    ·    A D  Руль    ·    F  Сойти':transport?'F  '+transport.label:drive?(g.settings.keyboardReverse?'W  Газ    ·    S  Тормоз    ·    R  Назад':'W S  Газ и тормоз')+'    ·    Пробел  Ручник    ·    V  Вид    ·    F  Выйти':canRide?'F  '+(p.passenger?'Выйти на остановке    ·    V  Вид':'Сесть в машину'):room?'WASD  Движение    ·    E  Действие':g.t<36?'WASD  Идти    ·    Shift  Бег    ·    Мышь  Обзор    ·    L  Курсор    ·    T  '+phone:canCycle?'Tab  Оружие    ·    '+attack:'M  Карта    ·    T  '+phone+'    ·    J  Задания'
       keyboard=g.combat&&!p.swimming?attack+(firearm?'    ·    C  Укрытие':'')+'    ·    Пробел  Уклониться':text
+      if(p.passenger?.netRide)keyboard='F  Выйти    ·    Мышь  Обзор    ·    T  '+phone
+      else if(transport?.host)keyboard=(transport.host.canBoard?'F  ':'')+transport.label+(transport.host.canSeize?'    ·    G  Угнать':'')
+      else if(g.net&&g.hire?.paid)keyboard='V  Вид    ·    F  Попросить остановить    ·    T  '+phone
     }
     if(!g.mobile&&room){
       if(brawl)keyboard='ЛКМ / Ctrl  Удар    ·    ПКМ  Блок'+(canCycle?'    ·    Q / Tab  Оружие':'')+'    ·    E  Действие'
@@ -562,6 +566,7 @@ export class Hud {
     }
     const compact=g.mobile&&innerWidth<=654
     const chapter=g.practice?trainingTitle(g.practice):p.rail?(p.rail.driver?'Кабина · '+(p.rail.train.dir===1?'запад':'восток'):p.rail.train.route.through?(compact?'Пригородный':'Пригородный поезд'):(compact?'Прогулочный':'Прогулочный поезд')):
+      p.passenger?.netRide?(p.passenger.routeNumber?'Маршрут № '+p.passenger.routeNumber:'Пассажир'):
       g.hire?'Такси 12 · '+rub(g.hire.price):g.awaitRail?(compact?'Ждём поезд':'Ожидание поезда'):p.pullUp?'Турник · '+p.pullUp.count:inspection?(g.mobile&&innerWidth<740?'Патруль':inspection.reason):g.cabJob&&g.mobile&&innerWidth<=714?g.cabJob.client.name+' · '+rub(g.cabJob.pay):p.boat?(p.boat.race?'Семь буёв':'Катамаран'):g.boatPass&&g.waterTarget?'Прокат':p.swimming?(p.swimMix<.5?'Мелководье':'Вплавь'):g.room?.suite?g.room.suite.label:p.terrace?.door===7536?'Седьмое небо · смотровая':p.terrace?'Башня · смотровая № '+(p.terrace.side<0?'1':'2'):g.room?.terraces?(g.door?.b?.seventh?'Седьмое небо · 17-й этаж':'Башня · 3-й этаж'):p.wheelPass?'Колесо обозрения':p.passenger?(compact?'№ ':p.passenger.bus?(/К$/.test(p.passenger.routeNumber)?'Маршрутка ':'Автобус '):'Троллейбус ')+p.passenger.routeNumber:g.raid?'Добыча · '+rub(g.raid.amount):g.free&&!g.goal&&life.wanted?(life.search?'Поиск':'Погоня'):missionHeading(g)
     const idle=g.mobile&&label===exploreLabel(g)
     this.root.classList.toggle('atEase',idle)
@@ -589,8 +594,9 @@ export class Hud {
         meter.classList.toggle('low',leak||litres<tank(p.car)*.12)
       }
       txt('#speed span',Math.round(Math.abs(p.passenger?.speed??p.speed)*3.6)+'')
-      setHidden($('#speed i'),!!(p.boat||p.scooter||p.rail))
-      if(!p.boat&&!p.scooter&&!p.rail)$('#speed i').style.transform='scaleX('+car.hp/100+')'
+      const showHealth=!p.boat&&!p.scooter&&!p.rail&&!car.netRide
+      setHidden($('#speed i'),!showHealth)
+      if(showHealth)$('#speed i').style.transform='scaleX('+car.hp/100+')'
       txt('#speed small',p.scooter&&p.scooter.speed<-.12?' км/ч · назад':p.car&&p.car.speed<-.12?' км/ч · R':' км/ч')
     }
     this.root.classList.toggle('isDriving',!!car)

@@ -496,8 +496,14 @@ export class CityMap {
     layout()
     list()
     if(state.spot?.point)select(state.spot)
+    // Online passengers, teammates and captures keep moving. Refresh in
+    // place without resetting the map centre, search field or selection.
+    const live=state.net&&setInterval(()=>{
+      if(!document.hidden&&state.net.connected&&!fingers.size)draw()
+    },1000)
     return ()=>{
       disposed=true
+      if(live)clearInterval(live)
       cancelAnimationFrame(pending)
       observer.disconnect()
       fingers.clear()

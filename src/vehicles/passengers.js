@@ -36,7 +36,22 @@ export function clearCrew(data){
   data.crew=null
 }
 function count(car,data){
-  return clamp((car.passengers||0)-(car.pendingSeats?0:car.waitingPassengers||0),0,data.heavy?1:3)
+  return clamp(Math.max((car.passengers||0)-(car.pendingSeats?0:car.waitingPassengers||0),
+    (car.netSeats?.length||1)-1),0,data.heavy?1:3)
+}
+function vacant(car,index){
+  if(car.netSeats?.[index])return false
+  if(car.netSeats&&index>(car.passengers||0)-(car.pendingSeats?0:car.waitingPassengers||0))return true
+  return !!(car.pendingSeats&1<<(index-1))
+}
+// The distant single mesh has only three silhouettes. Count occupied
+// seats, not the last seat number, when a passenger leaves a gap.
+export function visibleRiders(car){
+  let n=car.transit?car.riders?.length||0:(car.passengers||0)-(car.waitingPassengers||0)
+  if(car.netSeats)for(let i=1;i<car.netSeats.length&&n<3;i++){
+    if(car.netSeats[i]&&(car.transit||i>(car.passengers||0)||car.pendingSeats&1<<(i-1)))n++
+  }
+  return clamp(Math.floor(n),0,3)
 }
 function resize(crew,n){
   while(crew.length>n){
@@ -45,10 +60,12 @@ function resize(crew,n){
   }
 }
 function occupy(crew,i,pose,data,car,cast,time,dt,level,player,driver=false){
-  const hero=driver?player?.car===car:car.hired&&i===1&&player?.passenger===car
+  const peer=!driver&&car.netSeats?.[crew===data.crew?i:i+1]
+  const hero=driver?player?.car===car:peer?peer.local&&player?.passenger?.netRide:
+    car.hired&&i===1&&player?.passenger===car
   const police=car.police&&!car.driven&&!car.borrowed&&!car.owned
   const identity=hero?{variant:driver?driverVariant(car):0,appearance:'Даня'}:driver?{variant:driverVariant(car)}:
-    police?{variant:2}:fareAt(car.fares,i-(crew===data.crew?1:0))
+    peer?{variant:peer.variant}:police?{variant:2}:fareAt(car.fares,i-(crew===data.crew?1:0))
   let seat=crew[i]
   if(seat&&(!!seat.person.police!==!!police||police&&seat.person.unit!==(car.unit||'dps')||seat.person.appearance!==identity.appearance||!driver&&seat.person.variant!==identity.variant)){
     seat.cast.dispose(seat.actor)
@@ -139,7 +156,7 @@ export function cabinOccupants(group,car,cast,time,dt,camera){
       const {position,rotation}=cab.wheel.parent
       pose.wheel=[position.x,position.y,position.z,cab.wheel.userData.gripRadius,rotation.x,cab.wheel.rotation.z]
     }
-    if((!driver&&(car.pendingSeats&1<<i))||(camera&&!inView(pose))){
+    if((!driver&&vacant(car,i+1))||(camera&&!inView(pose))){
       if(crew[i])crew[i].actor.visible=false
     }else occupy(crew,i,pose,data,car,cast,time,dt,i===0?0:1,undefined,driver)
   }
@@ -166,7 +183,7 @@ export function streetOccupants(group,car,cast,time,dt,camera,quality,player){
   resize(crew,n)
   for(let i=0;i<n;i++){
     const pose=seatPose(data,car,i)
-    if((patrol?!(inside&1<<i):!i&&(empty||car.heroAtDoor||car.driverTrip?.progress>.34))||(i>0&&car.pendingSeats&1<<(i-1))||!inView(pose)){
+    if((patrol?!(inside&1<<i):!i&&(empty||car.heroAtDoor||car.driverTrip?.progress>.34))||(i>0&&vacant(car,i))||!inView(pose)){
       if(crew[i])crew[i].actor.visible=false
       continue
     }

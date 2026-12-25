@@ -127,6 +127,9 @@ export class Graphics {
   constructor(canvas,world,actors,atlas,q,mobile){
     this.mobile=mobile;this.world=world
     const r=this.renderer=new T.WebGLRenderer({canvas,powerPreference:'high-performance',antialias:false,alpha:false})
+    // Cache the capability before shader compilation fills the driver queue.
+    // A first query inside setRenderTarget can block the menu while it drains.
+    r.extensions.has('EXT_texture_filter_anisotropic')
     r.shadowMap.type=T.PCFShadowMap
     const s=this.scene=new T.Scene()
     // The outdoor root stays at the world origin. Dynamic children
@@ -497,7 +500,7 @@ export class Graphics {
     const wide=d?.shot==='wide',leg=game.t-game.lineStart
     const fov=h=>2*Math.atan(Math.tan(h*Math.PI/360)/Math.min(1.7,asp))*180/Math.PI
     cam.up.set(0,1,0)
-    this.cabin=car&&!p.rail&&!d&&!p.ride?.hero&&!car.busEvac&&game.vehicleView==='inside'?car:null
+    this.cabin=car&&!car.netRide&&!p.rail&&!d&&!p.ride?.hero&&!car.busEvac&&game.vehicleView==='inside'?car:null
     this.eyes=false
     this.examining=!!game.searching&&evidenceLens(game,cam)
     if(d)this.lastCamPlayer=null

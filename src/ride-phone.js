@@ -21,7 +21,7 @@ export function tickRidePhone(ui){
   if(!ui.tripStrip?.isConnected){
     const row=ui.tripStrip=document.createElement('div')
     row.id='onboard'
-    row.innerHTML=icon(c.hired?'car':r?'rail':'bus',21)+'<b></b><span></span><button type="button" disabled>Выйти</button>'
+    row.innerHTML=icon(c.hired||c.netRide&&!c.transit?'car':r?'rail':'bus',21)+'<b></b><span></span><button type="button" disabled>Выйти</button>'
     row.lastElementChild.onclick=()=>{
       if(row.lastElementChild.disabled)return
       ui.close()
@@ -32,6 +32,13 @@ export function tickRidePhone(ui){
   }
   const row=ui.tripStrip
   set(ui.layer.querySelector('#ks .ks-date'),shortDate(g.day))
+  if(c.netRide){
+    set(row.querySelector('b'),c.routeNumber?'№ '+c.routeNumber:'Пассажир')
+    set(row.querySelector('span'),'Вместе с '+c.driverName)
+    row.lastElementChild.disabled=false
+    set(ui.layer.querySelector('#ks .ks-clock, #device .forecast strong'),clock(g.minutes))
+    return
+  }
   if(g.hire?.paid){
     set(row.querySelector('b'),'Такси 12')
     set(row.querySelector('span'),g.hire.target.label+' · '+Math.ceil(remainingRide(g.hire))+' м')

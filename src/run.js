@@ -428,7 +428,24 @@ export class Run {
     return this.free?(this.side?this.jobs[this.side.index].title:'Свободная игра'):this.campaign.title}
   get chapter(){return this.free?'Йошкар-Ола':'Глава '+this.campaign.number}
   get findsPhones(){return !this.blues&&!this.free&&!this.wedding&&!(this.campaign.number===1&&this.campaign.mission===1)}
-  get paused(){return !!(this.menu&&!this.phoneOnRide||this.suspended?.size)}
+  // Chat and the scoreboard can sit over a regular menu. Keep the two
+  // layers separate so closing either one cannot restore input too early.
+  set menu(value){this.dialogMenu=value}
+  get menu(){return this.dialogMenu||(this.onlinePanel?'net-ui':null)}
+  get paused(){return !!(this.suspended?.size||!this.net&&this.menu&&!this.phoneOnRide)}
+  advanceFrame(elapsed){
+    if(this.paused||this.ui.editing||this.net?.dead)return
+    // Let traffic, the taxi driver and damage continue under menus. Never
+    // sample held controls or slow the shared world for a weapon selection.
+    if(this.menu)this.aiming=false
+    const keys=this.menu||this.player?.passenger?.netRide?{}:this.input.read()
+    let left=Math.min(.135,elapsed)*(!this.net&&this.input.arms.open?.18:1)
+    while(left>1e-6){
+      const dt=Math.min(left,1/30)
+      this.step(dt,keys)
+      left-=dt
+    }
+  }
   get eyeAllowed(){
     const p=this.player
     return !!(p&&!p.car&&!p.passenger&&!p.boat&&!p.ride?.hero&&!p.wheelPass&&!p.ragdoll&&
@@ -437,6 +454,7 @@ export class Run {
   get eyeActive(){return this.firstPerson&&this.eyeAllowed}
   get inCabin(){
     const p=this.player
+    if(p?.passenger?.netRide)return false
     if(p?.rail&&p.rail.mode!=='passenger'&&p.rail.mode!=='driver')return false
     return !p?.ride?.hero&&!p?.car?.busEvac&&this.vehicleView==='inside'&&!!(p?.car||p?.passenger)
   }
@@ -730,13 +748,18 @@ export class Run {
   }
   get driverTarget(){
     if(this.player.climb||this.player.support||this.player.descent)return null
-    if(this.hire)return null
+    // Keep the main touch button for boarding. Taking the wheel of a
+    // player's car is a separate, explicit action even beside an NPC bus.
+    if(this.hire||this.player.passenger?.netRide||this.net?.rideTarget)return null
     const p=this.player
     if(p.swimming||p.boat)return tourTarget(this,true)
     return railTarget(this,true)||transitGrab(this)
   }
   driveTransit(){
-    if(this.paused||this.player.hp<=0)return false
+    if(this.paused||this.player.hp<=0||this.player.passenger?.netRide)return false
+    if(this.player.climb||this.player.support||this.player.descent)return false
+    const host=this.net?.rideTarget
+    if(host)return host.canSeize?this.net.seizeCar():false
     const option=this.driverTarget
     if(!option)return false
     const taken=option.kind==='tour'?boardTour(this,true):option.kind==='rail'?driveRail(this):takeTransit(this,option.car)
@@ -744,8 +767,11 @@ export class Run {
     return taken
   }
   get rideTarget(){
-    if(this.player.climb||this.player.support||this.player.descent)return null
+    if(this.player.climb||this.player.support||this.player.descent||this.player.passenger?.netRide)return null
     if(atCab(this))return {kind:'car',label:'Такси · '+rub(this.hire.price),vehicle:this.hire.car}
+    const host=this.net?.rideTarget
+    if(host)return {kind:host.car==='bus'||host.car==='trolley'?'bus':'car',host,
+      label:host.canBoard?'Сесть к '+host.name:'Нет свободных мест'}
     return railTarget(this)||boardingTarget(this)
   }
   get nearBike(){
@@ -783,13 +809,14 @@ export class Run {
     return !!(this.room&&q?.kind==='enter'&&q.venue===this.tenant.name&&(dist(this.door,q)<8||this.otherExit&&dist(this.otherExit,q)<8))
   }
   get interaction(){
-    if(this.player.climb||this.player.support||this.player.descent)return null
+    if(this.player.climb||this.player.support||this.player.descent||this.player.passenger?.netRide)return null
     if(this.player.pullUp)return pullPrompt(this.player.pullUp)
     if(this.player.boat||this.player.swimming)return boatPrompt(this)
     if(this.cinema)return null
     if(this.player.ride?.hero)return null
     if(this.raid)return raidPrompt(this)||pickupPrompt(this)
     if(this.life.yielding||this.dialogue||this.photo||this.player.ragdoll)return null
+    if(this.mobile&&this.net?.rideTarget?.canSeize)return ['Угнать','seize-online']
     if(this.enemies.length)return pickupPrompt(this)
     const p=this.player,room=this.room,q=this.goal
     const check=this.life.inspection
@@ -911,7 +938,7 @@ export class Run {
     const ride=this.rideTarget
     if(ride?.kind==='rail')return [ride.label,'rail']
     if(ride?.kind==='bike'&&!this.life.requested)return [ride.label,'bike',ride.vehicle]
-    if(ride?.kind==='bus')return [ride.label,'bus']
+    if(ride?.kind==='bus'&&!ride.host)return [ride.label,'bus']
     if(this.cards?.focus&&nearbyFrame(this))return ['Снять · '+briefs[this.cards.focus][0],'photo']
     if(this.stationStories?.forKate&&trainSubject(this))return ['Снять поезд для Кати','photo']
     const practice=trackPrompt(this)
@@ -943,6 +970,7 @@ export class Run {
     if(!item){if(this.player.boat)return;if(this.player.car)this.horn();else this.hint('Подойдите к цели ближе');return}
     const [,type,o]=item
     if(type==='pickup')return takeWeapon(this,o)
+    if(type==='seize-online')return this.net.seizeCar()
     if(type==='board-cab')return boardCab(this)
     if(type==='skip-cab')return this.ui.hire()
     if(type==='demand')return demand(this)
@@ -1038,6 +1066,7 @@ export class Run {
     if(type==='bike')this.ride()
   }
   bus(){
+    if(this.player.passenger?.netRide)return this.net.leavePassenger()
     if(this.hire?.paid)return stopCab(this)
     const p=this.player
     if(p.passenger){
@@ -1076,7 +1105,7 @@ export class Run {
       return
     }
     const c=this.player.rail?.coach||this.player.car||this.player.passenger
-    if(!c||this.player.ride?.hero||this.dialogue||this.paused)return
+    if(!c||c.netRide||this.player.ride?.hero||this.dialogue||this.paused)return
     this.vehicleView=this.inCabin?'follow':'inside'
     this.pitch=this.inCabin?.118:.204
     this.cameraYaw=c.yaw
@@ -1162,6 +1191,7 @@ export class Run {
   }
   ride(){
     if(this.net?.dead)return
+    if(this.player.passenger?.netRide)return this.net.leavePassenger()
     if(this.player.climb||this.player.support||this.player.descent)return null
     if(this.hire?.paid)return stopCab(this)
     if(atCab(this))return boardCab(this)
@@ -1179,6 +1209,7 @@ export class Run {
     const p=this.player
     if(this.room||this.dialogue||this.photo||this.enemies.length||p.ragdoll)return
     const target=this.rideTarget
+    if(target?.host)return target.host.canBoard?this.net.boardPassenger():this.hint('Нет свободных мест')
     if(target?.kind==='rail')return boardRail(this)
     const bike=p.scooter||(target?.kind==='bike'&&target.vehicle)
     if(bike)return this.rideBike(bike)
@@ -1897,7 +1928,7 @@ export class Run {
     if(this.practice)practiceStep(this,dt)
     if(this.cabJob)bookingStep(this,dt)
     if(this.lostFare){this.recover(this.lostFare);return}
-    if(p.passenger&&!p.rail){
+    if(p.passenger&&!p.rail&&!p.passenger.netRide){
       const from=p.yaw
       Object.assign(p,point(p.passenger),{speed:p.passenger.speed})
       if(this.inCabin)this.cabinTurn(p.passenger,from,dt)

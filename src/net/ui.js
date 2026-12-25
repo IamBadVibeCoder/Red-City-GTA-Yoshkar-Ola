@@ -231,6 +231,11 @@ export function installOnline(game,join){
       '<div class="on-notice" role="status" hidden></div>'
     hud.querySelector('#onlineChat').onclick=()=>chat()
     hud.querySelector('#onlineBoard').onclick=()=>board('zones')
+    for(const button of root.querySelectorAll('#openPause,#pauseFilm,#pauseLine')){
+      button.innerHTML=icon('menu',20)
+      button.title='Меню · Игра продолжается'+(game.mobile?'':' · Esc')
+      button.setAttribute('aria-label',button.title)
+    }
     root.classList.add('isOnline')
     document.getElementById('play').append(hud)
   }

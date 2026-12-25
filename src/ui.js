@@ -93,7 +93,8 @@ export class UI extends Hud{
     if(!this.open('pause'))return
     g.sound.stopVoice();g.save()
     if(g.net){
-      panel(this.layer,'Red City Online',action('resume','play','Продолжить','Мир продолжает жить')+
+      panel(this.layer,'Red City Online','<p class="note">Игра продолжается в меню. Вас могут ранить, а такси продолжит поездку.</p>'+
+        action('resume','play','Вернуться в игру')+
         (!g.mobile?action('screenmode',inFullscreen()?'collapse':'expand',screenLabel(),'Alt + Enter'):'')+
         action('territories','flag','Захват районов')+action('ranking','people','Игроки и респект',g.mobile?'':'B')+
         action('online-chat','chat','Чат',g.mobile?'':'Y')+action('settings','settings','Настройки')+
@@ -152,7 +153,7 @@ export class UI extends Hud{
       ['Отдых','На карте выберите «Досуг». Подойдите к синему катамарану у правого трапа. Стрелка возврата завершает прогулку. На пляже зайдите в воду и тяните стик к краю для быстрого плавания.'],
       ['Поездки','Коснитесь радара и выберите точку. Машину можно вызвать из «Гаража» в телефоне.']
     ]:[
-      ['WASD, Shift, пробел','Идти, бежать, прыгнуть. V переключает вид пешком и в транспорте. Двигайте мышью для обзора. L освобождает курсор и возвращает управление камерой. Esc ставит игру на паузу.'],
+      ['WASD, Shift, пробел','Идти, бежать, прыгнуть. V переключает вид пешком и в транспорте. Двигайте мышью для обзора. L освобождает курсор и возвращает управление камерой.'],
       ['E, F, H, V','Действие или реплика, посадка и выход, гудок. В машине WASD управляют рулём и педалями, пробел — ручником. V переключает вид из салона. В настройках «Задний ход на R» оставляет S только для торможения. Остановитесь, отпустите S и удерживайте R.'],
       ['На двух колёсах','Тормозите клавишей S. Чтобы пятиться, после остановки отпустите S и снова зажмите её. Если включён «Задний ход на R», удерживайте R.'],
       ['Отдых на воде','Найдите прокат через «Досуг» на карте. E — сесть или начать гонку, W и S — педали, A и D — руль, V — обзор, F — причал. Для быстрого плавания на пляже зажмите Shift.'],
@@ -160,7 +161,7 @@ export class UI extends Hud{
       ['I','Рюкзак. Зажмите I и выберите мышью одежду, еду или снаряжение.'],
       ['Q, 1–9, 0, R','Смена оружия, выбор слота, перезарядка. Для быстрого выбора зажмите Tab, поведите мышь и отпустите Tab. ПКМ — прицел, ЛКМ или Ctrl — удар, выстрел или бросок гранаты. Если освободили курсор, верните обзор клавишей L.'],
       ['ПКМ, пробел, C','В драке удерживайте ПКМ для блока. После блока нанесите контрудар. В бою пробел — уклонение. C — пригнуться за машиной, ПКМ — приподняться для выстрела.'],
-      ['Esc, Alt + Enter','Esc открывает паузу. Alt + Enter включает и выключает полный экран. В сценах E продолжает диалог, R повторяет фразу, цифры выбирают ответ.']
+      ['Esc, Alt + Enter',(this.g.net?'Esc открывает меню. Игра продолжается.':'Esc ставит игру на паузу.')+' Alt + Enter включает и выключает полный экран. В сценах E продолжает диалог, R повторяет фразу, цифры выбирают ответ.']
     ]
     items.splice(1,0,['Паркур','Подойдите к ограде или стоящей машине. Двигайтесь к ней и '+(touch?'нажмите «Барьер» или «Залезть» справа':'нажмите пробел')+'. Чтобы достать до крыши, подгоните машину боком к стене, заберитесь на неё и прыгните ещё раз в сторону края. Можно опереться и на низкий козырёк.'])
     items.push(['Общественный транспорт',touch?
@@ -176,7 +177,7 @@ export class UI extends Hud{
     const g=this.g
     if(g.room)return g.hint('Сначала выйдите на улицу')
     if(!this.open('map'))return
-    const state={spot,awaitRail:g.awaitRail,player:g.player,money:g.money,cameraYaw:g.cameraYaw,life:g.life,car:g.car,goal:g.chase?{x:g.guidance.x,z:g.guidance.z,label:g.goal.label}:g.guidance,chase:g.chase,enemies:g.enemies,pin:g.pin,route:g.route,free:g.canTravel,
+    const state={spot,net:g.net,awaitRail:g.awaitRail,player:g.player,money:g.money,cameraYaw:g.cameraYaw,life:g.life,car:g.car,goal:g.chase?{x:g.guidance.x,z:g.guidance.z,label:g.goal.label}:g.guidance,chase:g.chase,enemies:g.enemies,get pin(){return g.pin},get route(){return g.route},free:g.canTravel,
       day:g.day,minutes:g.minutes,practiceDay:g.practiceDay,practiceBest:g.practiceBest}
     this.cleanup=this.mapView.open(this.layer,state,{close:()=>forHire?this.hire():this.close(),
       forHire,hire:!g.hire&&!g.player.car&&!g.player.passenger&&!g.player.scooter&&!g.player.rail?point=>this.hire(point):null,

@@ -2,14 +2,17 @@ import {zones} from './world.js'
 import {catalogue} from '../garage.js'
 import {weapons} from '../activities.js'
 import {panicVisitors} from '../indoor-fight.js'
+import {syncPassenger,resetPassenger,followPassenger} from './passenger.js'
+import {syncRideSeats} from './ride-crew.js'
+import {changeDriver,rideTarget,requestSeat} from './car-actions.js'
 
 // Local builds can use a separate development server. The published bundle
 // never accepts a socket address from a URL parameter or a saved game.
-const endpoint=import.meta.env?.VITE_WORLD_URL||'wss://45.130.43.212/online'
+const endpoint=import.meta.env?.VITE_WORLD_URL||'wss://155.212.130.179/online'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const fixed=n=>Math.round((n||0)*100)/100
 const stockPaint=catalogue.flatMap(v=>v.palette)
-const carType=c=>String(c.model||(c.trolley?'trolley':c.bus?'bus':c.police?'police':c.cab?'taxi':c.variant??0))
+const carType=c=>c.transit?(c.bus?'bus':'trolley'):String(c.model||(c.trolley?'trolley':c.bus?'bus':c.police?'police':c.cab?'taxi':c.variant??0))
 function vehicle(p){
   if(p.car||p.passenger)return carType(p.car||p.passenger)
   if(p.rail)return p.rail.driver?'trainDriver':'train'
@@ -81,6 +84,12 @@ export class Online {
     this.failures=0
   }
   get room(){return roomKey(this.g)}
+  get rideTarget(){return rideTarget(this)}
+  boardPassenger(){return requestSeat(this,'ride')}
+  seizeCar(){return requestSeat(this,'seize')}
+  leavePassenger(){
+    if(this.connected&&this.send({t:'exitRide'}))this.nextRide=performance.now()+500
+  }
   send(data){
     const s=this.socket
     if(s?.readyState!==1||s.bufferedAmount>128*1024)return false
@@ -142,14 +151,18 @@ export class Online {
   }
   start(m,first){
     const g=this.g
+    syncRideSeats(this,null)
+    resetPassenger(g)
     this.actors.clear();this.parked.clear()
     this.peers=[];this.cops=[];this.targets=[]
     this.dead=false;this.lastCar=null;this.lastHp=100;this.lastSent=0
-    this.lastImpact=0;this.nextPing=0;this.nextCrash=0
+    this.lastImpact=0;this.nextCrash=0
+    this.resetPing()
     if(first){
       g.net=this
       g.start(true,false,onlineSlot(m))
       this.clock=setInterval(()=>this.tick(),100)
+      document.addEventListener('visibilitychange',()=>this.resetPing())
       addEventListener('pagehide',()=>this.socket?.close(),{once:true})
     }else{
       if(g.menu)g.ui.close()
@@ -164,6 +177,7 @@ export class Online {
   }
   offline(){
     this.connected=false
+    this.resetPing()
     this.g.suspend('net-offline',true)
     this.ui.update(this)
     clearTimeout(this.timer)
@@ -184,6 +198,7 @@ export class Online {
   }
   leave(){
     this.closed=true
+    syncRideSeats(this,null)
     clearTimeout(this.timer);clearInterval(this.clock)
     this.socket?.close()
     this.ui.dispose()
@@ -198,12 +213,13 @@ export class Online {
   }
   chat(scope,text){return this.connected&&this.send({t:'chat',scope,text})}
   attack(target,weapon,witness=false){
-    if(!this.connected||this.dead)return
+    if(!this.connected||this.dead||this.g.player.passenger?.netRide)return
     this.move()
     this.send({t:target?'hit':'fire',id:target?.id,weapon:String(weapon),witness})
   }
   move(){
     const g=this.g,p=g.player,c=p.car||p.passenger,car=vehicle(p),speed=c?.speed??p.scooter?.speed??p.speed??0
+    if(p.passenger?.netRide)return
     const drop=!!(p.car&&!c.owned&&!c.transit&&!c.fire&&c.hp>10&&!c.bus&&!c.police)
     if(this.lastCar&&this.lastCar!==c&&!this.lastCar.netDrop)this.lastCar.netId=0
     if(this.lastCar&&this.lastCar!==c&&this.lastCar.netDrop){
@@ -214,18 +230,32 @@ export class Online {
     if(c){c.netDrop=drop;c.netExit=0}
     const moving=Math.abs(speed)
     this.send({t:'move',x:fixed(p.x),z:fixed(p.z),yaw:Math.round((c?.yaw??p.yaw)*1000)/1000,
+      ridingCab:p.passenger?.hired&&car==='taxi'||undefined,
+      share:!!c||undefined,transitRider:p.passenger?.transit||undefined,
+      routeNumber:c?.transit?String(c.routeNumber||''):undefined,shortBus:c?.transit?c.shortBus:undefined,
       y:fixed((p.ground||0)+(p.y||0)),room:this.room,aim:!!g.aiming,weapon:String(g.weapon||0),
       car,vehicle:drop&&c.netId||0,drop,paint:(c?.color||0)&0xffffff,speed:fixed(speed),
       anim:car?'drive':p.swimming?'swim':p.y>.1?'jump':moving>3.1?'run':moving>.1?'walk':'idle'})
     this.lastSent=performance.now()
   }
+  resetPing(){
+    // The first frames compile shaders. A probe sent before them would
+    // measure the loading screen as well as the round trip.
+    this.probeFrames=2
+    this.nextPing=0
+    this.probe=null
+    this.ping=null
+  }
   tick(){
     if(!this.connected||!this.g.player)return
     const now=performance.now()
     if(now-this.last>16000){this.socket.close();return}
-    if(now>this.nextPing){
-      this.nextPing=now+3500
-      this.send({t:'ping',n:now})
+    if(!this.probeFrames&&!globalThis.document?.hidden&&now>=this.nextPing){
+      if(this.probe!=null&&now-this.probe>8000)this.probe=this.ping=null
+      if(this.probe==null&&this.send({t:'ping',n:now})){
+        this.probe=now
+        this.nextPing=now+2000
+      }
     }
     if(!this.dead&&now-this.lastSent>58)this.move()
     this.ui.update(this)
@@ -243,8 +273,15 @@ export class Online {
   receive(m){
     const g=this.g,p=g.player
     if(!p||g.net!==this)return
-    if(m.t==='pong'){this.ping=performance.now()-m.n;return}
+    if(m.t==='pong'){
+      if(this.probe!=null&&m.n===this.probe){
+        this.ping=performance.now()-this.probe
+        this.probe=null
+      }
+      return
+    }
     if(m.t==='event'||m.t==='chat'||m.t==='error')return this.ui.message(m)
+    if(m.t==='ejected'||m.t==='seized')return changeDriver(this,m)
     if(m.t==='spawn')return this.start(m,false)
     if(m.t==='correct'){
       if(!g.room){
@@ -285,6 +322,8 @@ export class Online {
       if(entry)Object.assign(entry,z)
     }
     this.syncEntities(m)
+    syncPassenger(g,me,m.players)
+    syncRideSeats(this,p)
     this.syncCars(m.cars||[])
   }
   syncEntities(m){
@@ -300,7 +339,9 @@ export class Online {
       }
       const {x,z,y,yaw,fire,shot}=a
       Object.assign(a,q,{x,z,y,yaw,tx:q.x,tz:q.z,ty:q.y,turn:q.yaw,at:now,ground:y,
-        remote:true,hostile:q.team!==this.team,police:q.id<0})
+        remote:true,hostile:q.team!==this.team,police:q.id<0,ridingCab:q.ridingCab===true,
+        ridingWith:q.ridingWith||0,seat:q.seat||0,transitRider:q.transitRider===true,
+        share:q.share===true,routeNumber:q.routeNumber||'',shortBus:q.shortBus})
       if(a.room===this.room&&q.fire&&(!fire||shot!==q.shot)&&distance(p,a)<80){
         const weapon=Number(q.weapon)||0
         if(weapons[weapon]?.kind==='gun'){
@@ -353,6 +394,7 @@ export class Online {
   }
   frame(elapsed){
     const g=this.g,p=g.player,room=this.room,now=performance.now()
+    if(this.probeFrames>0&&this.connected&&!globalThis.document?.hidden)this.probeFrames--
     this.damage()
     this.targets.length=0
     if(this.dead||!this.connected)return
@@ -367,10 +409,11 @@ export class Online {
       a.yaw+=Math.atan2(Math.sin(a.turn-a.yaw),Math.cos(a.turn-a.yaw))*alpha
       if(Math.abs(a.x-p.x)>210||Math.abs(a.z-p.z)>210)continue
       this.targets.push(a)
-      if(!g.paused&&p.car&&!a.car&&Math.abs(p.car.speed)>5&&now>this.nextCrash&&distance(p,a)<3.05&&Math.abs(a.y-(p.ground||0))<1.6){
+      if(!g.paused&&p.car&&!a.car&&!a.ridingWith&&Math.abs(p.car.speed)>5&&now>this.nextCrash&&distance(p,a)<3.05&&Math.abs(a.y-(p.ground||0))<1.6){
         this.attack(a,'car')
         this.nextCrash=now+1550
       }
     }
+    followPassenger(g,elapsed)
   }
 }

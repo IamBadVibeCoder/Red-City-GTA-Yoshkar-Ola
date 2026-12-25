@@ -65,7 +65,26 @@ export function hirePhone(ui,selected,{review=false,warning=''}={}){
   }
   const observer=new ResizeObserver(paint)
   observer.observe(canvas)
-  ui.cleanup=()=>observer.disconnect()
+  // The trip can finish or the cab can arrive while its panel is open.
+  // Update the existing panel without rebuilding focused buttons each tick.
+  const approaching=!!h?.approach
+  let distance=ride?meters(remainingRide(h)):null
+  const live=g.net&&h&&setInterval(()=>{
+    if(!canvas.isConnected||document.hidden||g.paused)return
+    if(g.hire!==h)return ui.close()
+    if(!ride){
+      if(approaching!==!!h.approach||able!==atCab(g))hirePhone(ui)
+      return
+    }
+    const stop=root.querySelector('[data-hire="stop"]')
+    if(stop)stop.disabled=!!h.stop
+    const left=meters(remainingRide(h))
+    if(left===distance)return
+    distance=left
+    root.querySelector('.hire-info p').textContent='Осталось '+left+' · оплачено '+rub(h.price)
+    paint()
+  },1000)
+  ui.cleanup=()=>{observer.disconnect();if(live)clearInterval(live)}
   if(!review&&!h)for(let i=0;i<list.length;i++)bind(i,()=>hirePhone(ui,list[i]))
   bind('back',()=>review?hirePhone(ui):ui.phone())
   bind('change',()=>ui.map(undefined,true))

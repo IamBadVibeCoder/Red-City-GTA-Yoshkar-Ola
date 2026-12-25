@@ -8,7 +8,7 @@ import {steeringAngle} from './steering.js'
 import {indicatorOn,bothIndicators} from './flasher.js'
 import {commuters} from './chassis.js'
 import {showDoorways,resetDoorways} from './doorways.js'
-import {clearCrew} from './passengers.js'
+import {clearCrew,visibleRiders} from './passengers.js'
 import {disposeBusPeople} from './bus-people.js'
 import cityBuses from './bus-catalog.js'
 import {busModel,shuttleBody} from '../life/transit-doors.js'
@@ -542,7 +542,7 @@ export function poseCar(group, car, time, night = 0, inside=false, minutes=0,was
   }
   if (data.driver) {
     data.driver.visible = car.hp>0 && !car.parked && !car.uncrewed && !car.heroAtDoor
-    const riders = clamp(Math.floor(car.transit ? car.riders?.length||0 : (car.passengers||0)-(car.waitingPassengers||0)),0,3)
+    const riders = visibleRiders(car)
     const hidden=inside&&data.variant!==4
     if(hidden&&!riders)data.driver.visible=false
     if (riders !== data.riders||data.hidden!==hidden) {

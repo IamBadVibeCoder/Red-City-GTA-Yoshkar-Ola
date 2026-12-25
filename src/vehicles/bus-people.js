@@ -173,8 +173,8 @@ export function disposeBusPeople(group){
 
 // One cheap, opaque batch for all passengers once individual faces are
 // too small to read. Rebuild only when the roster changes at a station.
-function silhouettes(data,state,riders,hero){
-  const key=riders.map(p=>p.variant||0).join('/')+'#'+riders.length+(hero?'H':'')
+function silhouettes(data,state,hero){
+  const key=Array.from(state.places,([p,seat])=>seat.order+':'+(p.variant||0)).join('/')+(hero?'H':'')
   if(state.low&&state.key===key)return
   clearFallback(state)
   const b=new Batch()
@@ -261,6 +261,7 @@ function posture(state,actor,seat,walk,driver,hero,talking){
 function drawPerson(data,state,key,seat,variant,ctx,driver=false,hero=false){
   const {car,cast}=state
   const {time,dt,camera,quality,sim,inside}=ctx
+  const local=key.local&&car.netSeats?.[key.seat]===key&&ctx.player?.passenger?.netRide
   let record=state.crew.get(key)
   const arrival=riderArrival(key)
   const now=sim?.time??time
@@ -306,6 +307,7 @@ function drawPerson(data,state,key,seat,variant,ctx,driver=false,hero=false){
     const n={x:car.x,z:car.z,hp:100,variant,speed:0,yaw:0,seated,seatLOD:level,motorist:driver&&!dan,transportDriver:driver&&!dan}
     if(hero){n.appearance='Даня';n.outfit=key.outfit;n.barber=key.barber;n.handrail=true}
     if(dan){n.appearance='Даня';n.outfit=key.outfit;n.barber=key.barber}
+    if(local){n.appearance='Даня';n.outfit=ctx.player.outfit;n.barber=ctx.player.barber}
     const actor=cast.create(n)
     actor.userData.rig.castShadow=false
     data.body.add(actor)
@@ -341,7 +343,15 @@ function drawPerson(data,state,key,seat,variant,ctx,driver=false,hero=false){
 function assign(state,riders){
   const seats=state.layout.seats
   const map=state.places??=new Map()
-  for(const p of map.keys())if(!riders.includes(p))map.delete(p)
+  // Network seat numbers are fixed for the duration of a shared ride.
+  // Keep NPCs in place unless displaced; never edit the simulated roster.
+  const reserved=state.car.netSeats
+  for(const [p,seat] of map){
+    const assigned=reserved?.[seats.indexOf(seat)+1]
+    if(assigned===p)continue
+    if(assigned||!riders.includes(p))map.delete(p)
+  }
+  if(reserved)for(const p of reserved)if(p&&seats[p.seat-1])map.set(p,seats[p.seat-1])
   for(const p of riders){
     if(map.has(p))continue
     for(const seat of seats){
@@ -371,7 +381,7 @@ export function busPeople(group,car,cast,time,dt,camera,quality=1,player){
   const places=assign(state,riders)
   if(!inside&&range>[17,26,34][quality]){
     if(state.crew.size)clearActors(state)
-    silhouettes(data,state,riders,hero)
+    silhouettes(data,state,hero)
     return
   }
   clearFallback(state)

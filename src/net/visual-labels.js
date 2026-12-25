@@ -101,14 +101,22 @@ export class Plates {
       coord.setXY(i,uv[u?2:0],uv[j>1?3:1])
     }
   }
-  add(key,subject,altitude,distance,zone=false){
+  add(key,subject,altitude,distance,zone=false,seat=0,anchor=subject){
     if(this.count>=(slots-1)*16)return
     const team=zone?subject.owner:subject.team,nick=zone?null:nameColour(this.viewer,team)
     const accent=zone?colour(team):parseInt(nick.slice(1),16)
-    centre.set(subject.x,altitude,subject.z)
+    centre.set(anchor.x,altitude,anchor.z)
+    const k=distance/this.camera.projectionMatrix.elements[5]
+    const height=k*(this.mobile?1.64:1.13)*(zone?.068:clamp(.065-distance*.00057,.046,.061))
+    if(seat){
+      // Offset in the camera plane so passengers stay legible in a turn.
+      // Busy buses wrap after four names instead of growing off the top.
+      const col=Math.floor(seat/4),scale=distance>43?k*.022:height
+      centre.addScaledVector(up,(seat%4)*scale*1.35)
+      centre.addScaledVector(right,(col%2?1:-1)*Math.ceil(col/2)*scale*5.2)
+    }
     projected.copy(centre).project(this.camera)
     if(projected.z< -1||projected.z>1||Math.abs(projected.x)>1.21||Math.abs(projected.y)>1.12)return
-    const k=distance/this.camera.projectionMatrix.elements[5]
     if(!zone&&distance>43){
       const r=k*.010
       this.rect(-r,0,r,r*2,accent)
@@ -117,7 +125,6 @@ export class Plates {
     const name=zone?(subject.hot?'★ ':'')+subject.name:subject.name
     const tile=this.text(key,name,team,nick)
     if(!tile)return
-    const height=k*(this.mobile?1.64:1.13)*(zone?.068:clamp(.065-distance*.00057,.046,.061))
     const half=height*tile.width/102
     // A dense group in a street should not turn into a wall of text.
     const ww=half/(k*this.camera.aspect),hh=height/k

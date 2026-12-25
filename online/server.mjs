@@ -123,6 +123,7 @@ function flush(){
 const autosave=setInterval(flush,3000)
 function shutdown(){
   clearInterval(step);clearInterval(autosave);clearInterval(probe)
+  for(const player of game.players.values())game.remember(player)
   for(const ws of wss.clients)ws.terminate()
   flush()
   httpd.close(()=>{flush();process.exit(0)})

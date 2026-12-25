@@ -1,11 +1,15 @@
 import {Patrols} from './patrols.mjs'
 import {accountId} from './store.mjs'
+import {returnPoint} from './return-point.mjs'
+import {follow,leaveRide,releaseRiders,requestRide,vehicleFlags} from './car-share.mjs'
 
 const running=new Set(['idle','walk','run','swim','jump','drive'])
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const clean=(value,n)=>typeof value==='string'?Array.from(value.normalize('NFC').replace(/[\p{C}<>]/gu,' ').replace(/\s+/gu,' ').trim()).slice(0,n).join(''):''
 const nonCars=new Set('bus trolley minibus police patrol bread lorry tipper scooter classic enduro road bicycle trail tram train boat transit'.split(' '))
-const reset={car:'',vehicle:0,drop:false,speed:0,room:'',aim:false,paint:0,weapon:'0',anim:'idle',y:0,hp:100,
+const reset={car:'',vehicle:0,drop:false,ridingCab:false,speed:0,room:'',aim:false,paint:0,weapon:'0',anim:'idle',y:0,hp:100,
+  transitRider:false,share:false,shortBus:undefined,routeNumber:undefined,ridingWith:0,seat:0,riders:null,
+  ackVehicle:0,ackUntil:0,seizedUntil:0,requestAt:0,
   fireAt:-Infinity,wantedUntil:0,respawn:0,next:0,outside:null}
 const weaponId=w=>w==='fist'?'0':(typeof w==='string'||typeof w==='number')&&/^[0-9]$/.test(String(w))?String(w):null
 const round=n=>Math.round(n*100)/100
@@ -54,7 +58,10 @@ export class Arena {
     const profile=profiles[uuid]??={kills:0,deaths:0,rep:0}
     const wait=Math.ceil((profile.switchAt-now)/1000)
     if(profile.team!==team&&wait>0)return fail('Смена фракции через '+wait+' с')
-    if(profile.team!==team)profile.switchAt=now+60000
+    if(profile.team!==team){
+      profile.switchAt=now+60000
+      delete profile.location
+    }
     profile.team=team
     // A rapid reconnect cannot be used to switch sides during a fight.
     profile.last=now
@@ -70,9 +77,17 @@ export class Arena {
       for(const q of this.players.values())if(q!==p&&!q.room&&q.hp&&dist(a,q)<(p.team===q.team?2:24))return false
       return true
     })
+    const saved=first&&p.profile.location
+    const nearby=saved&&returnPoint(this.world,saved,(x,z)=>{
+      for(const q of this.players.values()){
+        if(q!==p&&!q.room&&q.hp&&Math.hypot(x-q.x,z-q.z)<(q.team!==p.team?24:q.car?4:2))return true
+      }
+      for(const car of this.parked.values())if(Math.hypot(x-car.view.x,z-car.view.z)<4)return true
+      return false
+    })
     const spots=open.length?open:choices
-    let {x,z,yaw=0}=spots[Math.floor(this.random()*spots.length)]
-    if(!open.length){
+    let {x,z,yaw=0}=nearby||spots[Math.floor(this.random()*spots.length)]
+    if(!nearby&&!open.length){
       const base={x,z}
       for(let j=0;j<20;j++){
         const d=2.3+j*.24,a=(j+p.id)*2.399
@@ -81,12 +96,27 @@ export class Arena {
         x=point.x;z=point.z;break
       }
     }
-    Object.assign(p,reset,{x,z,yaw,shieldUntil:now+6000,moved:now,allowance:5,correctAt:0,
+    Object.assign(p,reset,{x,z,yaw,shieldUntil:now+6000,moved:now,allowance:5,correctAt:0,saveAt:now+15000,
       born:now,initial:first,medicine:60,treated:now,callAt:0,shot:0})
     p.send({t:first?'welcome':'spawn',id:p.id,name:p.name,team:p.team,x,z,yaw,...clock(now,this.start)})
   }
+  remember(p){
+    // Keep just the last accepted position in game metres. Room coordinates
+    // are local, so resume at the outdoor entry instead.
+    const at=p.room?p.outside:p
+    if(!p.hp||!at)return
+    const x=Math.round(at.x),z=Math.round(at.z),yaw=round(at.yaw??p.yaw)
+    if(![x,z,yaw].every(Number.isFinite))return
+    const prev=p.profile.location
+    if(prev&&prev.x===x&&prev.z===z&&prev.yaw===yaw)return
+    p.profile.location={x,z,yaw}
+    this.mark()
+  }
   leave(p,now=Date.now()){
     if(!p||!this.players.delete(p.id))return
+    leaveRide(this,p,now,true)
+    releaseRiders(this,p,now)
+    this.remember(p)
     p.profile.switchAt=now+60000
     this.park(p,now)
     this.mark()
@@ -105,6 +135,12 @@ export class Arena {
       return this.broadcast({t:'chat',name:p.name,team:p.team,scope:m.scope,text},m.scope==='team'?p.team:null)
     }
     if(!p.hp)return
+    if(m.t==='rideAck'){
+      if(p.ackVehicle&&m.vehicle===p.ackVehicle){p.ackVehicle=0;p.ackUntil=0}
+      return
+    }
+    if(m.t==='ride'||m.t==='seize')return requestRide(this,p,m,now)
+    if(m.t==='exitRide')return leaveRide(this,p,now)
     if(m.t==='heal'&&Number.isFinite(m.amount)&&m.amount>0){
       // Food and treatment run on the client. Never accept absolute HP,
       // revival, or an unlimited stream of heals during a firefight.
@@ -126,6 +162,7 @@ export class Arena {
     this.parked.set(p.vehicle,{until:now+90000,view:{id:p.vehicle,x,z,y,yaw,car,paint}})
   }
   move(p,m,now){
+    if(p.ridingWith||now<p.ackUntil)return
     const {x,z,y=0,yaw,room='',car='',speed=0,paint=0,anim='idle'}=m
     const weapon=weaponId(m.weapon??0)
     if(![x,z,y,yaw,speed].every(Number.isFinite)||!weapon||Math.abs(yaw)>1e8||Math.abs(y)>140||
@@ -153,7 +190,7 @@ export class Arena {
       }
       if(!p.room){
         const door=this.world.doors?.[Number(room.split(':')[0])]
-        p.outside={x:p.x,z:p.z,building:door&&door.b?.doors.some(d=>dist(d,p)<14)?door.b:null}
+        p.outside={x:p.x,z:p.z,yaw:p.yaw,building:door&&door.b?.doors.some(d=>dist(d,p)<14)?door.b:null}
       }
       allowance=4
     }else{
@@ -162,6 +199,10 @@ export class Arena {
       allowance=Math.max(0,allowance-d)
     }
     const id=Number.isSafeInteger(m.vehicle)&&m.vehicle>0&&m.vehicle<=0x7fffffff?m.vehicle:0
+    const flags=vehicleFlags(m)
+    if(p.riders&&(!flags.share||p.car!==car||(id&&id!==p.vehicle)||p.ridingCab!==flags.ridingCab||
+      p.transitRider!==flags.transitRider||p.routeNumber!==flags.routeNumber||p.shortBus!==flags.shortBus))
+      releaseRiders(this,p,now)
     if(car&&!p.car){
       const parked=this.parked.get(id)?.view
       if((!parked&&id>=1000000)||Array.from(this.players.values()).some(q=>id&&q.vehicle===id)||
@@ -178,7 +219,8 @@ export class Arena {
       this.park(p,now)
       p.vehicle=0
     }
-    Object.assign(p,{x,z,y,yaw,room,car,speed,paint,anim,weapon,aim:!!m.aim,drop:!!m.drop,moved:now,allowance})
+    Object.assign(p,flags,{x,z,y,yaw,room,car,speed,paint,anim,weapon,aim:!!m.aim,drop:!!m.drop,moved:now,allowance})
+    if(p.riders)follow(p,now)
   }
   clear(a,b){
     if(a.room||b.room)return a.room===b.room
@@ -191,7 +233,7 @@ export class Arena {
     return true
   }
   attack(p,m,now){
-    if(p.next>now||(!p.initial&&now-p.born<350))return
+    if(p.ridingWith||now<p.ackUntil||p.next>now||(!p.initial&&now-p.born<350))return
     const car=m.weapon==='car'
     const id=weaponId(m.weapon)
     if(car?(!p.car||Math.abs(p.speed)<5):(!id||p.weapon!==id||p.car))return
@@ -214,6 +256,7 @@ export class Arena {
     }
     const target=m.t==='hit'&&Number.isSafeInteger(m.id)&&(m.id<0?this.patrols.units.get(m.id):this.players.get(m.id))
     if(!target||target===p||!target.hp||target.ready>now||p.room!==target.room||now<target.shieldUntil)return
+    if(car&&target.ridingWith===p.id)return
     const d=dist(p,target)
     const direction=(Math.sin(p.yaw)*(target.x-p.x)-Math.cos(p.yaw)*(target.z-p.z))/Math.max(.001,d)
     const melee=w.kind==='melee'
@@ -239,8 +282,11 @@ export class Arena {
     }
     p.send({t:'damage',amount:loss,id:source?.id||0})
     if(p.hp>0)return
+    leaveRide(this,p,now)
+    releaseRiders(this,p,now)
     this.park(p,now)
-    p.car='';p.vehicle=0
+    Object.assign(p,vehicleFlags({}),{car:'',vehicle:0})
+    delete p.profile.location
     p.respawn=now+5000
     p.wantedUntil=0
     p.profile.deaths++
@@ -257,7 +303,13 @@ export class Arena {
     const dt=Math.max(0,Math.min(.5,(now-this.last)/1000))
     this.now=this.last=now
     this.sequence++
-    for(const p of this.players.values())if(!p.hp&&now>=p.respawn)this.spawn(p,now)
+    for(const p of this.players.values()){
+      if(!p.hp&&now>=p.respawn)this.spawn(p,now)
+      if(p.hp&&now>=p.saveAt){
+        this.remember(p)
+        p.saveAt=now+15000
+      }
+    }
     for(const p of this.players.values())if(p.callAt&&now>=p.callAt){
       p.callAt=0
       if(!p.hp||p.room||p.wantedUntil>now)continue
@@ -309,7 +361,9 @@ export class Arena {
         progress:Math.floor(Math.abs(z.value)*100)})),
       players:Array.from(this.players.values(),p=>({
         id:p.id,name:p.name,team:p.team,x:round(p.x),z:round(p.z),y:round(p.y),yaw:Math.round(p.yaw*1000)/1000,
-        room:p.room,car:p.car,vehicle:p.vehicle,paint:p.paint,weapon:p.weapon,aim:p.aim,speed:round(p.speed),anim:p.anim,
+        room:p.room,car:p.car,vehicle:p.vehicle,ridingCab:p.ridingCab||undefined,paint:p.paint,weapon:p.weapon,aim:p.aim,speed:round(p.speed),anim:p.anim,
+        ridingWith:p.ridingWith||undefined,seat:p.seat||undefined,share:p.share||undefined,
+        transitRider:p.transitRider||undefined,routeNumber:p.routeNumber,shortBus:p.shortBus,
         hp:Math.ceil(p.hp),rep:p.profile.rep,kills:p.profile.kills,deaths:p.profile.deaths,
         fire:now-p.fireAt<180,shot:p.shot,shield:now<p.shieldUntil,dead:p.hp<=0,wanted:now<p.wantedUntil?3:0
       })),cops:this.patrols.view(now)}

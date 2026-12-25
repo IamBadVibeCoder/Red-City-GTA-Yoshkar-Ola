@@ -72,7 +72,8 @@ export class Game extends Run {
     requestAnimationFrame(this.frame)
   }
   suspend(reason,value){
-    if(value)this.suspended.add(reason)
+    if(reason==='net-ui')this.onlinePanel=value
+    else if(value)this.suspended.add(reason)
     else this.suspended.delete(reason)
     if(value)this.input.release()
     if(this.started&&reason==='portrait')this.sound.visibility(value)
@@ -105,18 +106,12 @@ export class Game extends Run {
     this.last=now
     this.net?.frame(elapsed)
     if(!this.paused){
-      if(!this.ui.editing&&!this.net?.dead){
-        if(this.t>1.3&&!this.phoneOnRide)this.graphics.adapt(elapsed)
-        const keys=this.phoneOnRide?{}:this.input.read()
-        let left=Math.min(.135,elapsed)*(this.input.arms.open?.18:1)
-        while(left>1e-6){
-          const dt=Math.min(left,1/30)
-          this.step(dt,keys)
-          left-=dt
-        }
-      }
+      if(!this.ui.editing&&!this.net?.dead&&this.t>1.3&&!this.menu)this.graphics.adapt(elapsed)
+      this.advanceFrame(elapsed)
       if(this.phoneOnRide)tickRidePhone(this.ui)
-      if(!this.phoneOnRide||!this.lastPhoneDraw||now-this.lastPhoneDraw>=82){
+      // The fitting room renders its own mirror preview on the same canvas.
+      const mirror=this.menu==='style'&&this.room?.mirror
+      if(!mirror&&(!this.phoneOnRide||!this.lastPhoneDraw||now-this.lastPhoneDraw>=82)){
         this.graphics.draw(this,Math.min(this.lastPhoneDraw?(now-this.lastPhoneDraw)*.001:elapsed,.135))
         this.lastPhoneDraw=this.phoneOnRide?now:0
         this.ui.update()

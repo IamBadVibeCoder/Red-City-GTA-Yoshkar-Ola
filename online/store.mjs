@@ -4,8 +4,8 @@ import {join} from 'node:path'
 
 export const accountId=token=>createHash('sha256').update(token).digest('hex')
 
-// Opaque device hashes and integer scores only. Never persist chat, raw
-// credentials or addresses. Keep an existing state file if a write fails.
+// Pseudonymous device hashes, scores and the last in-game location. No chat,
+// raw credentials or network addresses. Keep the last good file on failure.
 export function store(path){
   mkdirSync(path,{recursive:true,mode:0o700})
   const file=join(path,'scores-v1.json')
