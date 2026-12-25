@@ -5,7 +5,7 @@ import {panicVisitors} from '../indoor-fight.js'
 
 // Local builds can use a separate development server. The published bundle
 // never accepts a socket address from a URL parameter or a saved game.
-const endpoint=import.meta.env?.VITE_WORLD_URL||'wss://217.60.179.177/online'
+const endpoint=import.meta.env?.VITE_WORLD_URL||'wss://45.130.43.212/online'
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const fixed=n=>Math.round((n||0)*100)/100
 const stockPaint=catalogue.flatMap(v=>v.palette)
