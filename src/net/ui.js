@@ -292,6 +292,18 @@ export function installOnline(game,join){
       el.querySelector('small').textContent=unread[k]||''
     }
   }
+  function restoreChat(history,faction){
+    // Replace both channels on welcome. Never replay a backlog as live
+    // messages, including when a reconnect overlaps the existing log.
+    for(const c of ['all','team']){
+      const entries=Array.isArray(history[c])?history[c]:[]
+      chats[c]=entries.filter(m=>m?.t==='chat'&&m.scope===c&&
+        (c==='all'||m.team===faction)&&typeof m.name==='string'&&typeof m.text==='string').slice(-60)
+      unread[c]=0
+    }
+    if(page==='chat')drawLog(true)
+    badge()
+  }
   function message(packet){
     if(packet.t!=='chat'){
       if(packet.text){
@@ -302,10 +314,10 @@ export function installOnline(game,join){
       return
     }
     const c=packet.scope==='team'?'team':'all'
-    if(muted.has(packet.name))return
     const log=chats[c]
     log.push(packet)
     if(log.length>60)log.shift()
+    if(muted.has(packet.name))return
     if(page==='chat'&&channel===c)drawLog(false)
     else{
       unread[c]++
@@ -335,7 +347,7 @@ export function installOnline(game,join){
       unread[c]=0
       badge()
       input.value=texts[c]
-      input.placeholder=c==='team'?'Только для своих':'Всем, включая соперников'
+      input.placeholder=c==='team'?'Своим · хранятся 60 сообщений':'Всем · хранятся 60 сообщений'
       for(const b of layer.querySelectorAll('[data-channel]'))b.setAttribute('aria-pressed',String(b.dataset.channel===c))
       drawLog(true)
       input.focus({preventScroll:true})
@@ -499,7 +511,7 @@ export function installOnline(game,join){
     main.remove()
     hud?.remove()
   }
-  const api={update,message,dispose,board,chat}
+  const api={update,message,restoreChat,dispose,board,chat}
   installations.set(game,api)
   return api
 }

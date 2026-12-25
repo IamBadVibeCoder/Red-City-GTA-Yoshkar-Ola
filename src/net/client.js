@@ -137,6 +137,8 @@ export class Online {
           this.id=m.id
           this.team=m.team
           this.name=m.name
+          // Install the snapshot before handling any live packets on this socket.
+          if(m.history)this.ui.restoreChat(m.history,m.team)
           resolve(m)
         }else this.receive(m)
       }

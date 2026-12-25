@@ -1,5 +1,6 @@
 import {Patrols} from './patrols.mjs'
 import {accountId} from './store.mjs'
+import {chatHistory} from './chat.mjs'
 import {returnPoint} from './return-point.mjs'
 import {follow,leaveRide,releaseRiders,requestRide,vehicleFlags} from './car-share.mjs'
 
@@ -29,7 +30,8 @@ export class Arena {
   sequence=0
   last=0
   now=0
-  constructor({world,weapons,spawns,zones,data=structuredClone(initial),mark=()=>{},random=Math.random,now=Date.now()}){
+  constructor({world,weapons,spawns,zones,data=structuredClone(initial),mark=()=>{},random=Math.random,now=Date.now(),chat=chatHistory()}){
+    this.chat=chat
     Object.assign(this,{world,weapons,spawns,data,mark,random,start:now,now,last:now})
     this.count=Object.keys(data.profiles).length
     this.zones=zones.map(z=>({...z,owner:data.owners[z.id]||'',value:0,hot:false,pay:now+15000}))
@@ -98,7 +100,9 @@ export class Arena {
     }
     Object.assign(p,reset,{x,z,yaw,shieldUntil:now+6000,moved:now,allowance:5,correctAt:0,saveAt:now+15000,
       born:now,initial:first,medicine:60,treated:now,callAt:0,shot:0})
-    p.send({t:first?'welcome':'spawn',id:p.id,name:p.name,team:p.team,x,z,yaw,...clock(now,this.start)})
+    const packet={t:first?'welcome':'spawn',id:p.id,name:p.name,team:p.team,x,z,yaw,...clock(now,this.start)}
+    if(first)packet.history=this.chat.snapshot(p.team)
+    p.send(packet)
   }
   remember(p){
     // Keep just the last accepted position in game metres. Room coordinates
@@ -132,7 +136,7 @@ export class Arena {
         return
       }
       p.chatLimit=now+850
-      return this.broadcast({t:'chat',name:p.name,team:p.team,scope:m.scope,text},m.scope==='team'?p.team:null)
+      return this.broadcast(this.chat.post(p,m.scope,text),m.scope==='team'?p.team:null)
     }
     if(!p.hp)return
     if(m.t==='rideAck'){

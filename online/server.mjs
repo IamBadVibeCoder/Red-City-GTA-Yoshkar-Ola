@@ -3,12 +3,15 @@ import {WebSocketServer, WebSocket} from 'ws'
 import {Arena,limit} from './arena.mjs'
 import {Admission,waitingLimit} from './queue.mjs'
 import {store} from './store.mjs'
+import {chatHistory} from './chat.mjs'
 import {World} from '../src/geo/index.js'
 import {weapons} from '../src/activities.js'
 import data from '../public/data/world.json' with {type:'json'}
 import {zones,spawns} from '../src/net/world.js'
 
-const storage=store(process.env.DATA_DIR||'state')
+const directory=process.env.DATA_DIR||'state'
+const storage=store(directory)
+const chat=chatHistory(directory)
 const world=new World(data,{consume:true})
 // The fixture is only available to explicitly isolated loopback tests.
 // It changes spawn geometry, never trusts a socket to request a position.
@@ -24,7 +27,7 @@ if(process.env.DEV_ARENA==='1'){
     })
   }
 }
-const game=new Arena({world,weapons,spawns,zones,data:storage.data,mark:storage.mark})
+const game=new Arena({world,weapons,spawns,zones,data:storage.data,mark:storage.mark,chat})
 const admission=new Admission(game)
 const origins=new Set((process.env.ORIGINS||
   'https://redcity12.pw,https://www.redcity12.pw,https://red-city-yoshkar-ola.noobclassic.chatgpt.site'
@@ -119,6 +122,7 @@ const probe=setInterval(()=>{
 },15000)
 function flush(){
   try{storage.flush()}catch(error){console.error('Could not save scoreboard',error.code)}
+  try{chat.flush()}catch(error){console.error('Could not save chat',error.code)}
 }
 const autosave=setInterval(flush,3000)
 function shutdown(){

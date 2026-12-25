@@ -113,7 +113,7 @@ test('Shared police pursue both shooters. A bystander stays neutral.',()=>{
   assert.equal(c.profile.rep,0)
 })
 
-test('A teammate kill subtracts respect. Statistics survive restarts, chat and tokens do not.',t=>{
+test('A teammate kill subtracts respect. Scores survive restarts without including chat or tokens in the scoreboard.',t=>{
   const dir=mkdtempSync(path(tmpdir(),'red-city-score-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const db=store(dir),g=game(db),a=player(g,1),b=player(g,2)
