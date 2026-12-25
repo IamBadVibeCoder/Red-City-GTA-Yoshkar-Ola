@@ -110,6 +110,20 @@ function ready(){
     return '<button id="'+key+'">'+icon(key==='wedding'?'story':key)+'<span>'+text+more+'</span>'+
       (!i?'<kbd>'+icon('enter',15)+'</kbd>':'')+'</button>'
   }).join('')
+  game.lobbyMenu(async(session,m)=>{
+    if(started)throw Error('Игра уже запущена')
+    started=true
+    try{
+      sound.fx('play')
+      session.start(m,true)
+      indicators()
+      void warmRooms().catch(()=>{})
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+      $('#splash').hidden=true
+      orientation()
+      game.input.capture()
+    }catch(error){started=false;throw error}
+  })
   $('#settings').onclick=()=>{
     sound.unlock()
     sound.fx('click')
@@ -143,6 +157,7 @@ async function play(free,wedding=false){
     if(slot?.suite||slot?.interior)await warmRooms()
     if(Object.values(look(slot?.barber)).some(Boolean))await warmSalon().catch(()=>hint('Стрижка временно не загрузилась'))
     if(otherSession()){game.input.release();started=false;ready();hint('Игра открыта в другой вкладке');return}
+    game.onlineMenu?.dispose()
     game.start(free,wedding,state)
     indicators()
     watchSession(game)

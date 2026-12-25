@@ -1,3 +1,4 @@
+import {OnlineVisuals} from '../net/visuals.js'
 import {collect,screen as wallMask} from './occlusion82.js'
 import {Relief} from './relief.js'
 import {uploadActive} from './instance-changes.js'
@@ -317,7 +318,7 @@ export class Graphics {
         }
         // The weapon wheel slows the world clock independently of the
         // display frame. The player's stride must slow by the same amount.
-        const poseDelta=n===p&&rig.userData.poseTime!=null?clamp(t-rig.userData.poseTime,0,dt):dt
+        const poseDelta=n===p&&!game.net?.dead&&rig.userData.poseTime!=null?clamp(t-rig.userData.poseTime,0,dt):dt
         this.cast.pose(rig,actor,t,poseDelta,n.police&&ride?0:weapon,zoom)
       }
       if(!ride&&n===actor&&dt>0&&rig.userData.strike)this.steps.strike(game,n,rig,range)
@@ -444,6 +445,10 @@ export class Graphics {
       const fade=d<35*35?1:(45-Math.sqrt(d))*.1
       this.shadow(o,(o.ground||0)+.044,span*fade,(span>2?1.69:1.41)*fade,o.angle)
     }
+    if(game.net){
+      this.online??=new OnlineVisuals(this)
+      this.online.draw(game,dt)
+    }else if(this.online){this.online.dispose();this.online=null}
     uploadActive(this.shadows)
     const goal=game.goal
     this.beacon.visible=!!(!p.terrace&&!this.examining&&!game.combat&&!game.chase&&goal&&!game.photo&&!game.dialogue&&!room&&dist(goal,p)<140&&!['escape','photo'].includes(goal.kind))

@@ -47,14 +47,14 @@ export function clearRoomPath(r,a,b){
 
 function touch(g,a,b){
   if(!present(b)||dist(a,b)>reachFor(a,b)+.085)return false
-  if(b!==g.player&&!roomCrowd(g).includes(b))return false
+  if(!b.remote&&b!==g.player&&!roomCrowd(g).includes(b))return false
   return clearRoomPath(g.room,a,b)
 }
 
 function choose(g){
   const p=g.player,r=g.room
   let best,score=Infinity
-  for(const n of roomCrowd(g)){
+  for(const n of [...(g.net?.targets||[]),...roomCrowd(g)]){
     const d=dist(p,n)
     if(d>2.15||d<.01)continue
     const yaw=bearing(p,n),angle=Math.abs(wrap(yaw-g.cameraYaw))
@@ -113,9 +113,99 @@ function report(g,stars,shot){
 }
 
 export function alarmShot(g){
+  panicVisitors(g)
   if(g.raid)return
   if(!g.room.brawl)initiate(g,null,'shot')
   report(g,2,true)
+}
+
+// Panic belongs to this instance of the room. A shot heard from another
+// player must never start a local robbery or accuse the listener.
+export function panicVisitors(g){
+  const r=g.room
+  if(!r||r.panic||!r.exit)return
+  const guests=new Map()
+  const doors=[r.exit,...(r.shopDoors||[]),r.shopExit,r.fieldGate].filter(Boolean)
+  for(const n of [...(r.visitors||[]),...(r.waiting||[])]){
+    if(!present(n)||n===r.clerk||r.guards?.includes(n)||n.security||n.police||n.seller||n.till||n.hostile||
+       n.job&&!['customer','dancer'].includes(n.job))continue
+    // Keep occupied benches and tables solid. Standing visitors in the
+    // queue leave through a real door, with a staggered reaction time.
+    const stay=seated(n)||r.waiting?.includes(n)
+    const exit=doors.reduce((a,b)=>dist(n,a)<=dist(n,b)?a:b)
+    const i=guests.size
+    guests.set(n,{exit,stay,delay:.095+.074*(i%4),speed:2.55+.18*(i%3)})
+    Object.assign(n,{speaking:false,phone:false,reading:false,speed:0,glance:0,detour:null,flank:n.x<0?-1:1})
+    if(n.task){n.task.weight=0;n.task.talking=false}
+  }
+  if(guests.size)r.panic=guests
+}
+
+function escapeTarget(room,n,state){
+  const b=room.balcony,h=n.ground||0
+  if(!b||!state.flight&&level(n,state.exit))return state.exit
+  // Flights can share a plan position across several levels. Approach
+  // from the landing, then keep the same lane through the whole run.
+  if(!state.flight){
+    const down=h>(state.exit.ground||0)
+    const flights=b.flights||[{x:b.x,start:b.start,end:b.end,from:0,to:b.rise}]
+    for(const f of flights){
+      if(Math.abs(h-(down?f.to:f.from))>.24||!Number.isFinite(f.start+f.end+f.x))continue
+      const start={x:f.x,z:down?f.end-.48:f.start+.48,ground:h}
+      if(!state.flight||dist(n,start)<dist(n,state.flight.start)){
+        state.flight={start,end:{x:f.x,z:down?f.start+.48:f.end-.48,ground:down?f.from:f.to}}
+      }
+    }
+  }
+  const f=state.flight
+  if(!f)return null
+  if(!f.onStairs&&dist(n,f.start)>.14)return f.start
+  f.onStairs=true
+  if(dist(n,f.end)>.17)return f.end
+  state.flight=null
+  return null
+}
+
+const shooting=n=>n.trigger>0
+export function tickVisitorPanic(g,dt){
+  const r=g.room
+  if(!r)return
+  // The target phase of a bank raid and the response units have their own
+  // firing paths, separate from ordinary indoor gun controls.
+  if(!r.panic&&(g.raid?.fired||r.guards?.some(shooting)||r.responders?.some(shooting)))panicVisitors(g)
+  if(!r.panic?.size)return
+  const crowd=roomCrowd(g)
+  for(const [n,state] of r.panic){
+    if(!present(n)||n.hostile){r.panic.delete(n);continue}
+    n.speed=0
+    n.hitReaction=Math.max(0,(n.hitReaction||0)-dt)
+    state.delay-=dt
+    if(state.delay>0||n.flinch>g.t)continue
+    const to=state.stay?null:escapeTarget(r,n,state)
+    if(to&&to===state.exit&&dist(n,to)<.85&&level(n,to)){
+      n.offstage=true
+      r.panic.delete(n)
+      continue
+    }
+    if(to){
+      // In an atrium the door can be far beyond the 24 m local path
+      // search. Aim for a nearer clear section of the same aisle first.
+      const gap=dist(n,to)
+      let target=to
+      if(gap>24){
+        for(let d=9;d>2;d-=2){
+          const x=n.x+(to.x-n.x)*d/gap,z=n.z+(to.z-n.z)*d/gap
+          if(!r.blocked(x,z,.32,n.ground||0)){target={x,z,ground:n.ground};break}
+        }
+      }
+      roomMove(g,n,target,state.speed,dt,crowd)
+    }
+    if(n.speed>0)n.handsUp=n.crouch=0
+    else{
+      n.handsUp=Math.min(1,(n.handsUp||0)+dt*3.5)
+      if(!seated(n))n.crouch=Math.min(.76,(n.crouch||0)+dt*2.7)
+    }
+  }
 }
 
 // The standing fall pose extends from the feet in the facing direction.
@@ -175,10 +265,12 @@ export function roomMove(g,n,to,speed,dt,crowd){
   const next=approachCorner(a,n,walkable)||to
   const yaw=bearing(n,next),step=Math.min(speed*dt,dist(n,next),.145)
   if(step<.001)return
-  for(const offset of [0,.67*n.flank,-.67*n.flank,1.31*n.flank,-1.31*n.flank]){
+  const offsets=[0,.67*n.flank,-.67*n.flank,1.31*n.flank,-1.31*n.flank]
+  if(g.room.panic?.has(n))offsets.push(1.73*n.flank,-1.73*n.flank)
+  for(const offset of offsets){
     const dir=yaw+offset
     const q={x:n.x+Math.sin(dir)*step,z:n.z-Math.cos(dir)*step}
-    if(!walkable(a,q,n)||level(q,g.player)&&dist(q,g.player)<.63)continue
+    if(!walkable(a,q,n)||level(q,g.player)&&dist(q,g.player)<.63&&dist(q,g.player)<dist(n,g.player))continue
     if(crowd.some(o=>o!==n&&level(q,o)&&dist(o,q)<.55&&dist(o,q)<dist(o,n)))continue
     Object.assign(n,q,{speed:step/dt,yaw:n.yaw+wrap(dir-n.yaw)*Math.min(1,dt*11)})
     return
@@ -247,7 +339,7 @@ export function indoorFight(g,dt,keys){
 export function updateWitnesses(g,dt){
   const p=g.player,crowd=roomCrowd(g)
   for(const n of crowd){
-    if(n.police||n.security&&n.weapon)continue
+    if(n.police||n.security&&n.weapon||g.room.panic?.has(n))continue
     respond(g,n,dt,crowd)
     if(p.hp<=0){g.recover('Госпитализация');return}
   }

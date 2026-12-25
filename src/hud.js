@@ -522,16 +522,17 @@ export class Hud {
       $('#vitals i').style.transform='scaleX('+p.hp/100+')'
       this.lastHp=p.hp
     }
-    setHidden($('#stars'),!life.wanted)
-    if(life.wanted){
-      const search=life.search>0
+    const wanted=Math.max(g.net?.wanted||0,life.wanted||0)
+    setHidden($('#stars'),!wanted)
+    if(wanted){
+      const search=!g.net?.wanted&&life.search>0
       const arrest=life.arrest>.15
       $('#stars').classList.toggle('lost',search)
       txt('#stars span',arrest?'Задержание '+Math.round(life.arrest*100)+'%':search?'Поиск '+Math.ceil(life.search)+' с':'Розыск')
-      if(this.lastStars!==life.wanted){
-        this.lastStars=life.wanted
-        $('#stars b').style.setProperty('--level',life.wanted*20+'%')
-        $('#stars').ariaLabel='Уровень розыска '+life.wanted+' из пяти'
+      if(this.lastStars!==wanted){
+        this.lastStars=wanted
+        $('#stars b').style.setProperty('--level',wanted*20+'%')
+        $('#stars').ariaLabel='Уровень розыска '+wanted+' из пяти'
       }
     }
     const arc=$('#incoming')

@@ -1,5 +1,5 @@
 import {isGun,weapons} from './activities.js'
-import {alarmShot,hurt} from './indoor-fight.js'
+import {alarmShot,hurt,panicVisitors} from './indoor-fight.js'
 import {personInSight} from './indoor-sight.js'
 import {dist} from './geo/index.js'
 import {sightCase,startRaid} from './raid.js'
@@ -25,6 +25,8 @@ export function indoorShot(g){
   p.yaw=g.cameraYaw
   p.trigger=.134
   g.sound.fx('shot'+id)
+  panicVisitors(g)
+  if(g.net)g.net.attack(!display&&target?.n.remote?target.n:null,id)
   if(display){
     g.effects.push({at:{x:glass.x,y:1.16,z:glass.z},shooter:p,when:t,impact:true})
     if(glass.shatter(p))g.sound.fx('glass')
@@ -34,7 +36,7 @@ export function indoorShot(g){
     p.yaw=yaw
     g.effects.push({at:{x:n.x,y,z:n.z},shooter:p,when:t})
     n.hitReaction=.23
-    hurt(g,n,weapons[id].damage,id)
+    if(!n.remote)hurt(g,n,weapons[id].damage,id)
     g.hitUntil=t+.24
   }else{
     alarmShot(g)

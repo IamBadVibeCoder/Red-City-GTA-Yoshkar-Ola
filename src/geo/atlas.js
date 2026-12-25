@@ -1,3 +1,4 @@
+import {nameColour} from '../net/relations.js'
 import {arena} from './druzhba.js'
 import {paintRelief} from './relief-map.js'
 import {businessPins,drawBusiness} from './business-map.js'
@@ -588,6 +589,33 @@ export function paintOverlay(ctx,state,v,radar=false,pick=null,route=null,statio
   }
   const railHits=paintRail(ctx,state,v,radar,pointOf,stations,pick?.platform??state.pin?.platform)
   if(!state.player.rail)routeLine(ctx,route || state.route,v,radar)
+  if(state.net){
+    const online=state.net
+    const dye=team=>team==='r'?'#ff665c':team==='s'?'#50d3ff':'#ffce65'
+    ctx.save()
+    for(const z of online.zones){
+      const q=pointOf(z,v)
+      if(q.x< -40||q.x>v.w+40||q.y< -40||q.y>v.h+40)continue
+      const color=dye(z.owner)
+      circle(ctx,q.x,q.y,Math.max(6,z.radius*v.k),color+'38',color,1.4)
+      circle(ctx,q.x,q.y,radar?4:6,color,z.hot?'#fff':'#201c1a',z.hot?2.5:1.6)
+      if(!radar&&v.k>.12){
+        ctx.font='bold 13px sans-serif';ctx.textAlign='center'
+        ctx.strokeStyle='#111924';ctx.lineWidth=3.5;ctx.fillStyle=color
+        ctx.strokeText(z.name,q.x,q.y-12);ctx.fillText(z.name,q.x,q.y-12)
+      }
+    }
+    for(const n of online.peers){
+      if(n.dead||n.room||n.team!==online.team&&(!radar||dist(n,state.player)>75))continue
+      const q=pointOf(n,v)
+      circle(ctx,q.x,q.y,radar?3:4,nameColour(online.team,n.team),'#13171a',1)
+    }
+    for(const n of online.cops){
+      const q=pointOf(n,v)
+      circle(ctx,q.x,q.y,4,'#3151ed','#fafafa',1.3)
+    }
+    ctx.restore()
+  }
   patrols(ctx,state.life,v)
   const border=radar? v.w/2-9:0
   if (state.car && state.car!==state.player.car && dist(state.player,state.car)>4) {

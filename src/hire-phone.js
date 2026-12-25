@@ -30,7 +30,7 @@ export function hirePhone(ui,selected,{review=false,warning=''}={}){
   const course=h?.driver.course||q?.course
   const ride=!!h?.paid
   const fee=skipPrice(h)
-  const pay=ride?fee:q?.price
+  const pay=ride?(g.net?0:fee):q?.price
   const short=pay>g.money
   const able=!!h&&!ride&&atCab(g)
   const where=q?.from?g.world.location(q.from.x,q.from.z).street||'У дороги':''
@@ -40,10 +40,10 @@ export function hirePhone(ui,selected,{review=false,warning=''}={}){
     (review?'<small>Куда едем</small>':'')+'<h3>'+escape(address(target))+'</h3>'+
     '<p>'+(ride?'Осталось '+meters(remainingRide(h))+' · оплачено '+rub(q.price):
       (h?h.approach?'Подъезжает':'Жёлтый Спутник':'Посадка')+' · '+escape(where)+' · '+meters(gap(g.player,q.from)))+'</p>'+
-    '<p>'+(ride?(fee?'При пропуске спишется ещё '+rub(fee):'Из-за задержки можно пропустить поездку бесплатно.'):meters(course.length)+' по дорогам · при посадке '+rub(q.price)+' · пропуск +'+rub(fee))+'</p>'+
+    '<p>'+(g.net?(ride?'Поездка в реальном времени':meters(course.length)+' по дорогам · при посадке '+rub(q.price)):ride?(fee?'При пропуске спишется ещё '+rub(fee):'Из-за задержки можно пропустить поездку бесплатно.'):meters(course.length)+' по дорогам · при посадке '+rub(q.price)+' · пропуск +'+rub(fee))+'</p>'+
     (short?'<p class="hire-warning">Не хватает наличных · нужно ещё '+rub(pay-g.money)+'</p>':'')
   const actions=ride?
-    btn('skip',fee?'Пропуск · '+rub(fee):'Пропустить бесплатно','skip',short||h.stop)+btn('resume','Ехать дальше','play')+btn('stop','Остановить','exit',h.stop):
+    (g.net?'':btn('skip',fee?'Пропуск · '+rub(fee):'Пропустить бесплатно','skip',short||h.stop))+btn('resume','Ехать дальше','play')+btn('stop','Остановить','exit',h.stop):
     h?(able?btn('enter','Сесть за '+rub(q.price),'car',short):btn('resume','К месту посадки','nav'))+btn('cancel','Отменить бесплатно','close'):
     course?btn('order','Вызвать за '+rub(q.price),'car',short):''
   // The old list put a new destination directly under the finger that

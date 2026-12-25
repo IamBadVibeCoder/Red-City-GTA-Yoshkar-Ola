@@ -43,7 +43,8 @@ import { abs, min, max, clamp, distance2, gap, yawTo, clear, insideCar, reserved
 import {gated,joinTraffic} from './junction.js'
 import { makeCar, canFit, drive, driveable } from './traffic.js'
 import {localWalker,parkRest,weatherGear,greetSeated} from './leisure.js'
-import { makePerson, besideRoad, walkable, endChat, updatePerson, waitAtStop } from './people.js'
+import { makePerson, besideRoad, walkable, endChat, updatePerson, waitAtStop, hearShots } from './people.js'
+import {panicTraffic} from './panic-traffic.js'
 import {answerInspection} from './inspection.js'
 import { dismiss, incident, updatePolice } from './police.js'
 import { coordinateLights } from './signals.js'
@@ -357,6 +358,7 @@ export class Life {
     this.populated = false
     this.view = null
     this.shots=null
+    this.witnessUntil=0
     this.nextBus = 0
     this.relief=null
     this.journey=null
@@ -424,8 +426,11 @@ export class Life {
     struck(this,car,closing,approach)
   }
 
-  gunfire(position){
+  gunfire(position,report=false){
     this.shots={x:position.x,z:position.z,until:this.time+5.25}
+    if(this.filming)return false
+    panicTraffic(this,position)
+    return hearShots(this,this.shots,report)
   }
 
   report(event, position, stars = 1, force = false) {

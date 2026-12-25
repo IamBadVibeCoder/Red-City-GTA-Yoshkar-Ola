@@ -136,7 +136,7 @@ export function scenery(world,a,v,max){
 
 export function trace(g,a,v,limit){
   let d=throughTrain(g.life,a,v,limit),object=null,kind=d<limit?'wall':'air'
-  for(const list of [g.enemies,g.life.people]){
+  for(const list of (g.net?[g.net.targets,g.enemies,g.life.people]:[g.enemies,g.life.people])){
     for(const n of list){
       if(n===g.player)continue
       const hit=throughPerson(a,v,n,d)

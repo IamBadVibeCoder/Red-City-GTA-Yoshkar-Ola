@@ -1,0 +1,14 @@
+{
+  "name": "red-city-online",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22.12.0"},
+  "scripts": {
+    "start": "node server.mjs",
+    "bundle": "node bundle.mjs",
+    "load": "node load.mjs",
+    "test": "node --test ../tests/city84-*.test.js"
+  },
+  "dependencies": {"ws": "8.23.4"}
+}

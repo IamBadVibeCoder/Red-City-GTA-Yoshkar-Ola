@@ -1,3 +1,5 @@
+import {Online,onlineCount} from './net/client.js'
+import {installOnline} from './net/ui.js'
 import {opening} from './blues/places.js'
 import {tickRidePhone} from './ride-phone.js'
 import {primeStreets} from './render/textures.js'
@@ -28,6 +30,19 @@ export class Game extends Run {
       this.quality(0);this.suspend('context',false)
     })
     this.frame=this.frame.bind(this)
+  }
+  onlineCount(){return onlineCount()}
+  lobbyMenu(enter){
+    const ui=this.onlineMenu=installOnline(this,async options=>{
+      const session=new Online(this,ui,options)
+      this.sound.unlock()
+      const m=await session.connect(options)
+      try{await enter(session,m)}catch(error){
+        session.closed=true
+        session.socket.close()
+        throw error
+      }
+    })
   }
   async prepare(slot){
     preloadTown()
@@ -88,8 +103,9 @@ export class Game extends Run {
   frame(now){
     const elapsed=Math.max(0,(now-this.last)*.001)
     this.last=now
+    this.net?.frame(elapsed)
     if(!this.paused){
-      if(!this.ui.editing){
+      if(!this.ui.editing&&!this.net?.dead){
         if(this.t>1.3&&!this.phoneOnRide)this.graphics.adapt(elapsed)
         const keys=this.phoneOnRide?{}:this.input.read()
         let left=Math.min(.135,elapsed)*(this.input.arms.open?.18:1)

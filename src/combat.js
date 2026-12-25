@@ -119,7 +119,7 @@ function nearestPerson(g,weapon){
   let best=null,score=Infinity
   const soft=g.settings.aim!==false
   const facing=weapon&&g.aiming
-  for(const n of [...g.enemies,...g.life.people]){
+  for(const n of [...(g.net?.targets||[]),...g.enemies,...g.life.people]){
     if(n.hp<=0||n.gesture==='down'||n.hidden)continue
     const d=dist(p,n)
     if(!weapon&&Math.abs((p.ground||0)-(n.ground||0))>.9)continue
@@ -196,7 +196,9 @@ export function attack(g){
   g.clip[id]--
   g.flash=g.t+.085;g.sound.fx('shot'+id)
   p.yaw=g.cameraYaw
-  if(!g.enemies.length)g.life.report('shot',p,1)
+  let witness=false
+  if(g.net)witness=g.life.gunfire(p,true)
+  else if(!g.enemies.length)g.life.report('shot',p,1)
   else g.life.gunfire?.(p)
   const rest=g.recoil?.weapon===id&&g.recoil.pitch===g.pitch?g.recoil.rest:g.pitch
   g.pitch=clamp(g.pitch-(w.kick||.014),-.96,1.05)
@@ -221,7 +223,13 @@ export function attack(g){
     if(!hit)hits.set(object,hit={kind,at,amount:0})
     hit.amount+=w.damage/count
   }
+  if(g.net){
+    const target=[...hits.keys()].find(q=>q.remote)
+    if(target)p.yaw=bearing(p,target)
+    g.net.attack(target,id,witness)
+  }
   for(const [object,{kind,amount,at}] of hits){
+    if(object.remote)continue
     const value=Math.round(amount)
     if(kind==='person')hurt(g,object,value,id)
     if(kind==='car'){

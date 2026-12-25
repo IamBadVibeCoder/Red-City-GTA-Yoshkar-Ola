@@ -92,6 +92,22 @@ export class UI extends Hud{
     const g=this.g
     if(!this.open('pause'))return
     g.sound.stopVoice();g.save()
+    if(g.net){
+      panel(this.layer,'Red City Online',action('resume','play','Продолжить','Мир продолжает жить')+
+        (!g.mobile?action('screenmode',inFullscreen()?'collapse':'expand',screenLabel(),'Alt + Enter'):'')+
+        action('territories','flag','Захват районов')+action('ranking','people','Игроки и респект',g.mobile?'':'B')+
+        action('online-chat','chat','Чат',g.mobile?'':'Y')+action('settings','settings','Настройки')+
+        action('help','help','Управление')+action('title','home','Выйти из онлайна'),()=>this.close())
+      bind('resume',()=>this.close())
+      bind('screenmode',g.full)
+      bind('territories',()=>g.net.ui.board('zones'))
+      bind('ranking',()=>g.net.ui.board('rank'))
+      bind('online-chat',()=>g.net.ui.chat())
+      bind('settings',()=>displaySettings(this.layer,g.adjust,()=>this.pause(),g.full))
+      bind('help',()=>this.help())
+      bind('title',()=>g.net.leave())
+      return
+    }
     panel(this.layer,'Пауза',action('resume','play','Продолжить')+
       (!g.mobile?action('screenmode',inFullscreen()?'collapse':'expand',screenLabel(),'Alt + Enter'):'')+
       action('store','hard-drive','Сохранить сейчас',g.failedSave?'Проверьте хранилище':g.room?.suite||g.runs[g.phase]?.interior?g.tenant?.name:g.world.location(g.location.x,g.location.z).street)+
@@ -253,6 +269,10 @@ export class UI extends Hud{
     bind('leave',()=>{if(g.otherExit)return this.exits();this.close();g.leave()})
   }
   jobs(){
+    if(this.g.net){
+      if(this.g.menu)this.close()
+      return this.g.net.ui.board('zones')
+    }
     if(!this.open('jobs'))return
     const g=this.g
     const pending=readyEvidence(g.evidence)

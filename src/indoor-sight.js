@@ -25,7 +25,7 @@ export function screened(room,p,h,n,y){
 export function personInSight(g,assist=false){
   const p=g.player,r=g.room,h=1.5+(p.ground||0),pitch=g.pitch||0
   let best,score=Infinity
-  const actors=[r.clerk,...(r.guards||[]),...(r.responders||[]),...(r.visitors||[]),
+  const actors=[...(!assist&&g.net?g.net.targets:[]),r.clerk,...(r.guards||[]),...(r.responders||[]),...(r.visitors||[]),
     ...(r.waiting||[]).slice(0,g.graphics?.q===0?2:4)]
   for(const n of actors){
     if(!n||n.offstage||n.hidden||n.hp<=0||n.yielded||n.ragdoll||Math.abs((n.ground||0)-(p.ground||0))>.55)continue

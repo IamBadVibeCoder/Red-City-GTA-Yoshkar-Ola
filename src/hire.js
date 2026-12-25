@@ -199,6 +199,7 @@ function finish(g,skip=false,early=false){
 }
 
 export function skipCab(g){
+  if(g.net)return false
   if(!g.hire?.paid)return false
   if(g.money<skipPrice(g.hire)){g.hint('Не хватает наличных · поездка продолжается');return false}
   return finish(g,true)
@@ -247,7 +248,7 @@ export function stepCab(g,dt){
   const red=redDistance(g.life,c)
   // Driver replanning resets its stall timer. Measure actual displacement
   // across retries, excluding signals. The passenger still chooses to skip.
-  if(!h.freeSkip&&!h.stop&&!end){
+  if(!g.net&&!h.freeSkip&&!h.stop&&!end){
     if(!h.waitPoint||gap(c,h.waitPoint)>10){
       h.waitPoint=xy(c)
       h.waitTime=0

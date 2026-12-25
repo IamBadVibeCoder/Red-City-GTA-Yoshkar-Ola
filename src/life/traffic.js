@@ -10,6 +10,7 @@ import {canFit,collision,redDistance,sweptBrake,fixedPost} from './road-space.js
 import {zebraGap} from './crossings.js'
 import { trainImpact } from './trains.js'
 import {railStop} from './railway-alert.js'
+import {drivingReaction} from './panic-traffic.js'
 import {
   streetBodies, atVehicleLevel, sin, cos, abs, atan2, sqrt, min, max, clamp, distance2, gap, yawTo, angle, point,
   vehicleLength, vehicleWidth, insideCar, reserved,
@@ -495,10 +496,14 @@ function observe(life, c, goal, player) {
   // at moderate speed instead of dragging the whole road at walking pace.
   const delayed=life.time-c.sirenStart>5.16&&life.time-c.sirenObserved<1.6
   const pace=pass?(pass.emergency&&pass.exit===Infinity?(delayed?9.8:3.5):6.4):c.route.end&&goal.turn?2.75:Infinity
-  const target = min(pace,max(0.25, limit * c.style * (1 - 0.24 *roadWetness(life))))
+  const panic=c.startled&&drivingReaction(life,c)
+  const rush=panic?.flee&&!pass&&!goal.turn&&!goal.tight
+  const paceFactor=rush?min(1,c.style+.16):c.style
+  const target = min(pace,max(0.25, limit * paceFactor * (1 - 0.24 *roadWetness(life))))
   const box=approachBox(life,c)
   const obstruction=roadsideGap(life,c,goal,ux,uz)
-  let accel = min(followAcceleration(c.speed, target, min(box,obstruction,dangerGap(life,c,ux,uz)), 0, c.style), approachLight(life, c, ux, uz, target))
+  const clearScene=rush&&life.shots&&distance2(c,life.shots)<17**2
+  let accel = min(followAcceleration(c.speed, target, min(box,obstruction,clearScene?Infinity:dangerGap(life,c,ux,uz)), 0, c.style), approachLight(life, c, ux, uz, target))
   if(!pass&&c.holdLane<Infinity)accel=min(accel,followAcceleration(c.speed,target,c.holdLane,0,c.style))
   let bias = 0
   for (const b of life.cars) {
@@ -558,7 +563,8 @@ function observe(life, c, goal, player) {
     accel=min(accel,avoidWalker(c,space,ux,uz,target))
     if(space.box)accel=min(accel,avoidWalker(c,space.box,ux,uz,target))
   }
-  if (!player.car && !player.passenger && !player.hidden) accel = min(accel, avoidWalker(c, player, ux, uz, target))
+  const late=rush&&panic.look>life.time&&c.speed>4&&box===Infinity&&!player.crossing
+  if (!player.car && !player.passenger && !player.hidden&&!late) accel = min(accel, avoidWalker(c, player, ux, uz, target))
   for (const n of streetBodies(life)) {
     if ((n.hp>0||n===life.emergency?.person) && distance2(c, n) < 33 * 33)
       accel = min(accel, avoidWalker(c, n, ux, uz, target))
@@ -585,9 +591,10 @@ function observe(life, c, goal, player) {
   if(box===Infinity&&joining?.priority&&joining.turn===1&&c.speed<2.66&&accel>-.1&&
      c.turn===1&&distance2(c,joining)<12**2&&!pass&&!c.merging)
     yieldToMerge(life,c,joining.out,joining.w,joining.k)
-  // A frightened driver is quicker on the throttle, never on the brake.
-  // Retain the ordinary speed cap and all obstacle checks.
-  if(c.escapeUntil>life.time&&accel>0&&!pass)accel=min(3.55,accel*1.35)
+  // Some drivers flinch, others accelerate into free space. Do not stop
+  // in the middle of a turn or override stronger collision braking.
+  if(panic&&!panic.flee&&!goal.turn&&!goal.tight)accel=min(accel,-5.7)
+  else if((rush||c.escapeUntil>life.time)&&accel>0&&!pass)accel=min(3.55,accel*1.35)
   c.accel = c.route.freight?min(c.route.freight===2?1.31:1.75,accel):accel
   c.nextLook = life.time + (distance2(player, c) < 75 * 75 ? 0.1 : 0.2) + life.random() * 0.05
 }

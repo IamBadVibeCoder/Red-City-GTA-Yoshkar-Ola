@@ -23,7 +23,7 @@ const nearest=(g,p)=>g.enemies.filter(n=>n.hp>0).sort((a,b)=>dist(p,a)-dist(p,b)
 function bodyLine(a,b,low=false){
   const origin={x:a.x,y:(a.ground||0)+(a.y||0)+1.44-.51*(a.crouch||0),z:a.z}
   const dx=b.x-a.x,dz=b.z-a.z
-  const dy=(b.car?.ground??b.ground??0)+(b.y||0)+(b.swimming?1.55:low?.69:1.41)-origin.y
+  const dy=(b.car?.ground??b.ground??0)+(b.remote?0:b.y||0)+(b.swimming?1.55:low?.69:1.41)-origin.y
   const d=Math.hypot(dx,dy,dz)||.001
   return {origin,v:{x:dx/d,y:dy/d,z:dz/d},d}
 }
@@ -52,7 +52,7 @@ function inReach(a,b){
 function canLand(g,a,b){
   if(!b||b.hp<=0||b.ragdoll||b.inCar||!inReach(a,b))return false
   const d=dist(a,b)
-  if(d>reachFor(a,b)+.074||Math.abs((a.ground||0)+(a.y||0)-(b.ground||0)-(b.y||0))>.41)return false
+  if(d>reachFor(a,b)+.074||Math.abs((a.ground||0)+(a.y||0)-(b.ground||0)-(b.remote?0:b.y||0))>.41)return false
   if(!clearView(g,a,b))return false
   const {origin,v,d:limit}=bodyLine(a,b)
   if(a.strike==='kick')origin.y-=.39
@@ -177,7 +177,8 @@ export function strike(g,p,damage,canTouch=canLand){
   if(canTouch(g,p,n)&&Math.abs(wrap(bearing(p,n)-p.yaw))<.75){
     p.yaw=bearing(p,n)
     const guard=n.blocking&&!(g.t<g.counterUntil)&&p.strike!=='kick'
-    damage(n,guard?6:p.swing.damage,p.swing.weapon||0)
+    if(n.remote)g.net.attack(n,p.swing.weapon||0)
+    else damage(n,guard?6:p.swing.damage,p.swing.weapon||0)
     g.sound.fx(guard?'block':'punch')
     if(!guard)n.hitReaction=.23
   }else if(!g.room){

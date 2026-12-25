@@ -16,7 +16,7 @@ import {restoreEquipment,equipStep} from './equipment.js'
 import {closedAt,waitingBlocked} from './geo/opening-hours.js'
 import {indoorShot} from './indoor-gun.js'
 import {armedRoom,sightPerson,demand,warnStaff} from './hold-up.js'
-import {canBrawl,indoorFight,resetRoomFight} from './indoor-fight.js'
+import {canBrawl,indoorFight,resetRoomFight,tickVisitorPanic} from './indoor-fight.js'
 import {indoorResponse} from './indoor-response.js'
 import {canSelect} from './arms-picker.js'
 import {resumeRoom,roomSnapshot,updatedEntrance} from './room-snapshot.js'
@@ -209,7 +209,7 @@ export class Run {
     this.runs=normalizeModes(saved)||{}
     // Snapshot synchronously before the first autosave, both on launch
     // and when changing campaigns from the phone. Never archive a rollback.
-    if(!restorePoint&&this.runs[this.phase]?.revision!==pointRevision)
+    if(!this.net&&!restorePoint&&this.runs[this.phase]?.revision!==pointRevision)
       void keepPreviousRelease(this.runs,this.phase).catch(()=>{})
     const data=updatedEntrance(this.world,this.runs[this.phase]??{})
     this.practiceBest=Number.isFinite(data.practiceBest)&&data.practiceBest>0?data.practiceBest:null
@@ -421,7 +421,7 @@ export class Run {
     return next&&dist(next,this.pin)>3.4?next:null
   }
   get location(){return this.room?this.door:this.player}
-  get canTravel(){return !this.campaign?.questId&&!this.hire&&!this.practice&&!this.filling&&!this.wash&&!this.player.pullUp&&!this.player.boat&&!this.player.terrace&&!this.player.ride?.hero&&!this.player.wheelPass&&this.free&&!this.life.inspection&&!this.life.pending&&!this.life.wanted&&!this.enemies.length&&!this.room&&!this.side&&!this.player.scooter&&!this.player.passenger&&!this.player.ragdoll}
+  get canTravel(){return !this.net&&!this.campaign?.questId&&!this.hire&&!this.practice&&!this.filling&&!this.wash&&!this.player.pullUp&&!this.player.boat&&!this.player.terrace&&!this.player.ride?.hero&&!this.player.wheelPass&&this.free&&!this.life.inspection&&!this.life.pending&&!this.life.wanted&&!this.enemies.length&&!this.room&&!this.side&&!this.player.scooter&&!this.player.passenger&&!this.player.ragdoll}
   get title(){
     if(this.campaign?.questId)return this.campaign.missionTitle
     if(this.cabJob)return this.cabJob.title+' · '+rub(this.cabJob.pay)
@@ -442,6 +442,7 @@ export class Run {
   }
   get rain(){return this.weather.rain}
   save(){
+    if(this.net)return
     if(!this.player||this.restoringRoom||otherSession())return
     const p=this.player
     const mode=this.phase
@@ -866,7 +867,7 @@ export class Run {
       if(p.car&&this.chase.mode==='intercept')return ['Подать сигнал','horn']
       return null
     }
-    if(this.hire?.paid)return this.hire.stop?null:[this.hire.freeSkip?'Пропустить бесплатно':'Пропустить · +'+rub(skipPrice(this.hire)),'skip-cab']
+    if(this.hire?.paid)return this.hire.stop||this.net?null:[this.hire.freeSkip?'Пропустить бесплатно':'Пропустить · +'+rub(skipPrice(this.hire)),'skip-cab']
     if(atCab(this))return ['Сесть в такси · '+rub(this.hire.price),'board-cab']
     if(p.terrace)return dist(p,p.terrace.entry)<1.07?['Вернуться в зал','return']:['Сделать фото','photo']
     if(p.wheelPass)return p.wheelPass.aboard?['Сделать фото','photo']:null
@@ -928,6 +929,7 @@ export class Run {
     return null
   }
   action(){
+    if(this.net?.dead)return
     if(this.player.pullUp)return doPull(this.player.pullUp)
     if(this.cinema)return exitCinema(this)
     if(this.player.ride?.hero)return
@@ -1159,6 +1161,7 @@ export class Run {
     this.save()
   }
   ride(){
+    if(this.net?.dead)return
     if(this.player.climb||this.player.support||this.player.descent)return null
     if(this.hire?.paid)return stopCab(this)
     if(atCab(this))return boardCab(this)
@@ -1430,6 +1433,7 @@ export class Run {
     if(this.raid)tickRaid(this,dt,keys,event)
     else if(isMelee(this.weapon)||room.brawl)indoorFight(this,dt,keys)
     if(this.room===room&&(room.brawl||this.raid))indoorResponse(this,dt)
+    if(this.room===room)tickVisitorPanic(this,dt)
   }
   get till(){
     const t=this.tenant
@@ -1628,6 +1632,12 @@ export class Run {
     this.lastDamage=this.t
   }
   recover(cause='Повтор'){
+    if(this.net){
+      if(this.life.arrest>=1){this.life.arrest=0;this.player.hp=0}
+      if(this.player.hp<=0)this.net.damage()
+      else this.hint(cause)
+      return
+    }
     this.missiles.length=this.blasts.length=0
     const p=this.player
     releaseRail(this)
@@ -1909,7 +1919,7 @@ export class Run {
       return
     }
     if(p.hp<=0||life.arrest>=1){this.recover(p.hp<=0?'Госпитализация':life.yielding?'Добровольная сдача':'Задержание');return}
-    if(p.hp<45&&this.t>(this.lastDamage||0)+8)p.hp=Math.min(45,p.hp+dt*4)
+    if(!this.net&&p.hp<45&&this.t>(this.lastDamage||0)+8)p.hp=Math.min(45,p.hp+dt*4)
     // On a touch device, holding an automatic trigger through the cut
     // between waves should not empty a magazine into passing traffic.
     if(!keys.fire||!this.combat?.moreAt)this.waitForTrigger=false

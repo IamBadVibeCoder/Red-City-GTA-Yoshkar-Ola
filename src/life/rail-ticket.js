@@ -103,6 +103,7 @@ export function waitRail(g,dir){
 }
 
 export function railSkipTarget(g){
+  if(g.net)return null
   const r=g.player?.rail
   if(!r||r.mode!=='passenger'||!canWait(g))return null
   const t=r.train

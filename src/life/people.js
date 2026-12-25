@@ -540,6 +540,40 @@ function carStrike(life, p, player) {
   crashReport(life,p,v,c,true)
 }
 
+// A volley can have several origins. Keep each civilian running from
+// the closest recent one. A new shot must not restart a phone call.
+export function hearShots(life,shot,report){
+  let caller,score=Infinity
+  for(const p of life.people){
+    if(p.police||p.hp<=0||p.ragdoll||p.hidden||p.gesture==='down'||p.ride||p.scooter||
+      p.rail||p.embarked||p.evacuating||p.roadRole&&!p.attendant)continue
+    const d2=distance2(p,shot)
+    if(d2>48**2)continue
+    const turn=(p.variant||0)%7
+    if(!(p.boltUntil>life.time)){
+      p.escapeTurn=(turn-3)*.113
+      p.boltAt=life.time
+    }
+    if(!p.threat||!(p.boltUntil>life.time)||p.threat.until<life.time+4||distance2(p,p.threat)>=d2)p.threat=shot
+    p.alarm=p.boltUntil=life.time+5.5+turn*.47
+    p.frightUntil=life.time+18
+    if(p.confront){
+      p.punch=p.handsUp=0
+      p.confront=null;p.blocking=false
+    }
+    endChat(life,p)
+    if(!report||p.call>life.time)continue
+    const rank=Math.abs(d2-16**2)
+    if(rank<score){score=rank;caller=p}
+  }
+  if(caller&&!(life.witnessUntil>life.time)){
+    life.witnessUntil=life.time+9
+    caller.call=life.time+2.55
+    life.voice(caller,'witness')
+  }
+  return !!caller
+}
+
 export function updatePerson(life, p, player, dt) {
   if(p.hitReaction>0&&!p.police)p.hitReaction=max(0,p.hitReaction-dt)
   if (p.hp > 0 && !p.ragdoll) carStrike(life, p, player)
@@ -571,7 +605,9 @@ export function updatePerson(life, p, player, dt) {
   if (!(p.noticeAt > life.time)) {
     p.noticeAt = life.time + (distance2(p, player) < 42 ** 2 ? 0.14 : 0.37) + life.random() * 0.08
     p.waitForCar = trafficAhead(life, p) < 1.85
-    if (!p.police && life.shots?.until>life.time && distance2(p,life.shots)<27**2 && !p.rail && (!p.roadRole||p.attendant)){
+    if(p.boltUntil>life.time){
+      p.alarm=max(p.alarm,p.boltUntil)
+    }else if (!p.police && life.shots?.until>life.time && distance2(p,life.shots)<27**2 && !p.rail && (!p.roadRole||p.attendant)){
       p.alarm=life.time+3.1
       p.threat=life.shots
     }else if (!p.police && player.armed && !player.hidden && !player.passenger && !player.car && distance2(p, player) < 11 ** 2 &&
@@ -605,13 +641,15 @@ export function updatePerson(life, p, player, dt) {
     p.rejoin = true
     if(p.confront&&stepConfrontation(life,p,player,dt,walk))return
     if(!dodge&&!(p.call>life.time||p.alarm>life.time))return
-    if (!dodge && p.call > life.time) {
+    const escape=p.boltUntil>life.time
+    if (!dodge && p.call > life.time && (!escape||life.time-p.boltAt>.82)) {
       p.gesture = 'call'
       p.speed = 0
       return
     }
-    p.gesture = 'flee'
-    walk(life, p, player, dt, dodge ? p.evade : yawTo(p.threat, p), dodge ? 4.35 : 3.75)
+    p.gesture = !dodge&&p.call>life.time?'call':'flee'
+    const run=escape?3.9+Math.min(1.45,(p.pace||1)*.86):3.75
+    walk(life,p,player,dt,dodge?p.evade:yawTo(p.threat,p)+(escape?p.escapeTurn:0),dodge?4.35:run)
     return
   }
   if(p.leaveBus&&stepOff(life,p,player,dt,walk))return

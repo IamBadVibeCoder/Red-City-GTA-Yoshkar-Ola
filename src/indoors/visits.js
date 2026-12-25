@@ -207,7 +207,7 @@ export function invite(room,seed,waiting=[],hosts=[]){
     room.stepLight(minutes)
     time+=dt
     room.balcony?.focus?.(player)
-    if(room.brawl)return null
+    if(room.brawl||room.panic&&!room.alarm)return null
     for(const n of seated){
       if(n.diningDani)continue
       n.glance=Math.abs((player.ground||0)-(n.ground||0))<.84&&dist(n,player)<2.13?clamp(wrap(bearing(n,player)-n.yaw),-.71,.71):Math.sin(time*.72+n.phase)*.18
