@@ -16,6 +16,14 @@ export function districtMaterial(){
   mat.onBeforeCompile=shader=>{
     homeLights(shader)
     glassSky(shader,'district')
+    // Fade the loss of skylight at the base of walls into their vertex
+    // tint. This leaves lamp and window emissions independent of height.
+    shader.vertexShader=shader.vertexShader.replace('#include <color_vertex>',`
+      #include <color_vertex>
+      #ifdef USE_COLOR
+        float opening=smoothstep(-.8,5.6,position.y);
+        vColor.rgb*=mix(vec3(.64,.69,.76),vec3(1.),opening);
+      #endif`)
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       #if NUM_HEMI_LIGHTS > 0 && defined(USE_MAP)

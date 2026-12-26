@@ -133,6 +133,24 @@ export const glassMat = new T.MeshStandardMaterial({
 })
 glassMat.forceSinglePass=true
 
+// The bottom (fully blurred) level of dome-v1 varies almost entirely
+// with elevation. Its six face centres in linear colour give this fit.
+// Reserve the one city lookup for a sharper image in the clear finish.
+// Blend it into that same diffuse lobe as dirt, rubber or foam dull it.
+function skyFinish(shader,mip){
+  shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_maps>',`
+    vec3 rcFinishRay=reflect(-geometryViewDir,geometryNormal)*mat3(viewMatrix);
+    #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
+      float rcSkyNormal=dot(geometryNormal,viewMatrix[1].xyz);
+      vec3 rcFill=vec3(.205,.187,.166)+rcSkyNormal*vec3(.087,.085,.086);
+      iblIrradiance+=rcFill*(PI*envMapIntensity);
+      vec3 rcCity=bilinearCubeUV(envMap,envMapRotation*rcFinishRay,min(${mip}.,CUBEUV_MAX_MIP));
+      float rcMatte=smoothstep(.12,.65,material.roughness);
+      radiance+=mix(rcCity,rcFill,rcMatte)*envMapIntensity;
+    #endif
+  `)
+}
+
 function modify(shader) {
   shader.uniforms.streetDirt=dirt
   shader.uniforms.streetFinish=finish
@@ -171,6 +189,7 @@ function modify(shader) {
 
 paintMat.onBeforeCompile=shader=>{
   modify(shader)
+  skyFinish(shader,6)
   shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',`
     #include <metalnessmap_fragment>
     vec4 marks=texture2D(streetDirt,carUV*.74);
@@ -213,7 +232,7 @@ paintMat.onBeforeCompile=shader=>{
     float arc=carLocal.y-.614;
     float bend=smoothstep(.531,.723,carLocal.y)*.141-.067;
     float curvature=clamp(arc*.516+bend,-.248,.19);
-    float wave=.054*sin(carLocal.z*4.04);
+    float wave=.054*clamp(carLocal.z,-1.,1.);
     float form=smoothstep(.86,.997,side)*smoothstep(.338,.826,abs(carLocal.x));
     float sweep=clamp(carLocal.x,-1.,1.);
     normal=normalize(normal+
@@ -223,13 +242,16 @@ paintMat.onBeforeCompile=shader=>{
     #include <aomap_fragment>
     float underbody=mix(.41,1.,smoothstep(.09,.79,carLocal.y));
     reflectedLight.indirectDiffuse*=underbody;
-    // The paint is a clear coat over a coloured primer. Shape the
-    // horizon highlight using the same view-space panel normal.
-    vec3 clearRay=reflect(-normalize(vViewPosition),normal);
-    float band=1.-smoothstep(.0,.37,abs(dot(clearRay,carUp)-.21));
-    totalEmissiveRadiance+=vec3(.039,.036,.034)*(band*band)*
-      (1.-.7*trim)*form*(1.-afterDark*.86)*(.69+.31*rainFilm);
-    reflectedLight.indirectSpecular*=underbody*(1.91+(.8*rainFilm+1.27*form)*(1.-trim));
+    // Keep the horizon level as the chassis pitches. A grazing angle
+    // exposes a narrow neutral highlight over the coloured base coat.
+    float horizon=1.-smoothstep(.0,.205,abs(rcFinishRay.y-.18));
+    float edge=1.-saturate(dot(geometryViewDir,geometryNormal));
+    float lacquer=outside*(1.-.84*trim)*(1.-grime)*(1.-sud);
+    float sheen=(.15+.85*edge*edge)*smoothstep(-.1,.14,rcFinishRay.y);
+    vec3 skyCoat=mix(vec3(.074,.106,.157),vec3(.077,.086,.099),rainFilm);
+    vec3 line=vec3(.065,.064,.061)*horizon*(.52+.48*form);
+    totalEmissiveRadiance+=(skyCoat*sheen+line)*lacquer*(1.-afterDark*.9)*(.84+.41*rainFilm);
+    reflectedLight.indirectSpecular*=underbody*(1.72+(.68*rainFilm+1.15*form)*lacquer);
     totalEmissiveRadiance+=vec3(.028,.03,.035)*marks.a*rainFilm*(1.-afterDark*.74);
     if(carTrim.x>4.5)totalEmissiveRadiance+=vec3(.92,.508,.113);
     else if(carTrim.x>2.5)totalEmissiveRadiance+=(carTrim.x<3.5?vec3(.85,.76,.59):vec3(.46,.018,.014))*(.46+afterDark);
@@ -238,6 +260,7 @@ paintMat.onBeforeCompile=shader=>{
 }
 glassMat.onBeforeCompile=shader=>{
   modify(shader)
+  skyFinish(shader,7)
   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
     #include <normal_fragment_maps>
     vec4 marks=texture2D(streetDirt,carUV*1.34);
@@ -245,27 +268,26 @@ glassMat.onBeforeCompile=shader=>{
     normal=normalize(normal+carUp*(.079*(carLocal.y-1.144))+
       carAlong*(1.-paneSide)*.038*carLocal.z+
       cross(carUp,carAlong)*carLocal.x*.059*paneSide);
-    vec3 viewing=normalize(vViewPosition);
-    float edge=pow(1.-clamp(abs(dot(normal,viewing)),0.,1.),2.);
+    float grazing=1.-saturate(abs(dot(normal,normalize(vViewPosition))));
+    float edge=grazing*grazing;
     roughnessFactor+=.083*marks.b+rainFilm*marks.a*.17;
-    diffuseColor.a=min(.95,mix(.315,.57,smoothstep(4.,17.,length(vViewPosition)))+edge*.59+marks.b*.087);
+    diffuseColor.a=min(.95,mix(.29,.57,smoothstep(4.,17.,length(vViewPosition)))+edge*.59+marks.b*.087);
     vec3 suds=shampoo(marks);
     float dried=streetFinish.x*(1.-suds.y)*marks.g*(1.-smoothstep(.77,1.16,carLocal.y));
     diffuseColor.a=min(.991,diffuseColor.a+.117*dried+.565*suds.x);
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.765,.814,.851),suds.x);
     roughnessFactor=clamp(roughnessFactor+.1*dried+.44*suds.x,.06,1.);
-    vec3 reflected=inverseTransformDirection(reflect(-viewing,normal),viewMatrix);
-    float sky=smoothstep(-.25,.78,reflected.y);
+  `).replace('#include <aomap_fragment>',`
+    #include <aomap_fragment>
+    float sky=smoothstep(-.12,.53,rcFinishRay.y);
     #ifdef USE_ENVMAP
-      totalEmissiveRadiance+=vec3(.021,.032,.039)*sky;
+      totalEmissiveRadiance+=vec3(.027,.047,.069)*sky;
     #else
       totalEmissiveRadiance+=vec3(.091,.123,.14)*sky;
     #endif
     totalEmissiveRadiance+=(vec3(.157,.17,.181)*edge+.26*rainFilm*marks.a);
-    totalEmissiveRadiance*=1.-afterDark*.81;
-  `).replace('#include <aomap_fragment>',`
-    #include <aomap_fragment>
-    reflectedLight.indirectSpecular*=2.38;
+    totalEmissiveRadiance*=(1.-afterDark*.81)*(1.-suds.x);
+    reflectedLight.indirectSpecular*=1.98+.69*grazing;
   `)
 }
 
@@ -273,6 +295,7 @@ export const rimMat=new T.MeshStandardMaterial({
   vertexColors:true,metalness:.33,roughness:.43,side:T.DoubleSide,
 })
 rimMat.onBeforeCompile=shader=>{
+  skyFinish(shader,3)
   shader.uniforms.streetDirt=dirt
   shader.uniforms.streetFinish=finish
   shader.vertexShader='varying vec3 wheelPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -287,6 +310,7 @@ rimMat.onBeforeCompile=shader=>{
     #include <metalnessmap_fragment>
     float spoke=smoothstep(.029,.364,diffuseColor.g);
     metalnessFactor=mix(.015,.664,spoke);
+    roughnessFactor=mix(.743,.266,spoke);
     if(streetFinish.x>.301||streetFinish.w>0.){
       vec4 pattern=texture2D(streetDirt,wheelPoint.zy*1.193);
       float z=wheelPoint.z+.117*(pattern.g-.5);
@@ -299,7 +323,6 @@ rimMat.onBeforeCompile=shader=>{
       roughnessFactor=clamp(roughnessFactor+.3*amount-.34*rinse,.101,.94);
       metalnessFactor*=1.-foam;
     }
-    roughnessFactor=mix(.743,.266,spoke);
   `).replace('#include <aomap_fragment>',`
     #include <aomap_fragment>
     reflectedLight.indirectSpecular*=1.+1.45*spoke;

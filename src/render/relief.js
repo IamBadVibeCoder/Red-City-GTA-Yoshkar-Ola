@@ -1,3 +1,4 @@
+import {streetLighting} from './street-lighting.js'
 import {DataTexture,HalfFloatType,DataUtils,RedFormat,LinearFilter,Vector4,Matrix4,PlaneGeometry,BufferAttribute,Mesh,MeshLambertMaterial,DoubleSide} from 'three'
 import {gradient,elevation,terrainNode} from '../geo/elevation.js'
 import {clipGroundGrid,registerGroundEdge,registerSkyline} from './frustum.js'
@@ -77,6 +78,7 @@ function hook(material,uniforms,edge,paint){
     const projected=!!shader.uniforms.rcElevations
     Object.assign(shader.uniforms,uniforms)
     if(projected)return
+    streetLighting(shader)
     const foot=edge?'varying vec2 rcFoot;':''
     const projection=paint?curved.replace('rcRise(','rcInkRise('):curved
     if(edge==='inside'&&shader.vertexShader.includes('#include <project_vertex>')&&

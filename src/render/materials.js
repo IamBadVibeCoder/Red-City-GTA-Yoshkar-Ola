@@ -99,7 +99,7 @@ export function surfaces(atlas) {
     ballast:surface('ballast'),soil:soilMaterial(),
     walkGlass:new T.MeshLambertMaterial({vertexColors:true,transparent:true,opacity:.296,depthWrite:false,side:T.DoubleSide}),
     plaza:surface('plaza'),promenade:surface('flagstone'),
-    lawn:meadowGround(matte(lawn)),paving:matte(paving),brick:matte(brick),plain:matte(null),
+    paving:matte(paving),brick:matte(brick),plain:matte(null),
     tar:matte(asphalt),
     stripes:matte(null),
     embankment:surface('rivers'),river:matte(null)
@@ -117,5 +117,10 @@ export function surfaces(atlas) {
       'vec2 sandUv=vec2(vMapUv.x,.083+.22*abs(fract(vMapUv.y*.5)*2.-1.));\n'+sample)
   }
   for(const name of ['ornament','panel','factory','cottage','brickwork'])mats[name]=matte(facade(name==='brickwork'?'brick':name,brick))
+  // Three sorts opaque meshes by material id. Ground extends underneath
+  // roads, paths and buildings. Let their depth reject the expensive
+  // grass shader, including ties on the far edge of the road.
+  mats.lawn=meadowGround(matte(lawn))
+  mats.lawn.depthFunc=T.LessDepth
   return mats
 }

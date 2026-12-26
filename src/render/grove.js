@@ -1,5 +1,6 @@
 import {streetTexture} from './textures.js'
 import {Footprint} from './footprint.js'
+import {blocked,envelope,screen,streetView} from './occlusion82.js'
 import {trunkRadii} from '../geo/wood.js'
 import * as T from 'three'
 import trees from './grove.json' with {type:'json'}
@@ -97,9 +98,12 @@ export function treeMix(shader,zone,near){
 const footprint=new Footprint(),identity=new T.Matrix4(),sources=new WeakMap()
 function treeSource(mesh){
   const {position,uv,bend}=mesh.geometry.attributes
-  let crown=0,stem=0
+  let crown=0,stem=0,root=0,low=Infinity,high=-Infinity
   for(let i=0;i<position.count;i++){
     const r=Math.hypot(position.getX(i),position.getZ(i)),y=position.getY(i)
+    root=Math.max(root,r)
+    low=Math.min(low,y)
+    high=Math.max(high,y)
     if(uv.getX(i)>.75&&y<2.4)stem=Math.max(stem,r)
     // See the shader below. |lean| <= .5 and the wind amplitude is
     // at most 1.47 * (0.191 + 1.23) * 1.29 < 3 with weather.wind <= 1.
@@ -107,7 +111,8 @@ function treeSource(mesh){
     crown=Math.max(crown,r+sway)
   }
   const n=mesh.instanceMatrix.count
-  const source={crown,stem,count:0,slots:new Int32Array(n),radius:new Float32Array(n),
+  const source={crown,stem,root,low,high,count:0,slots:new Int32Array(n),radius:new Float32Array(n),
+    reach:new Float32Array(n),horizontal:new Float32Array(4*n),vertical:new Float32Array(4*n),
     matrices:new Float32Array(n*16),colors:new Float32Array(n*3),roots:new Float32Array(n)}
   sources.set(mesh,source)
   return source
@@ -119,8 +124,9 @@ function changed(mesh){
 }
 // Grove.update writes the full candidate list only when a tile or the
 // player's location changes. Keep this order for every subsequent view.
-function rememberTrees(mesh){
+function rememberTrees(mesh,zone){
   const source=sources.get(mesh)??treeSource(mesh)
+  source.zone=zone
   source.count=mesh.count
   if(!mesh.count)return
   source.matrices.set(mesh.instanceMatrix.array)
@@ -131,18 +137,36 @@ function rememberTrees(mesh){
     const k=16*i
     const scale=Math.sqrt(Math.max(a[k]**2+a[k+2]**2,a[k+8]**2+a[k+10]**2))
     source.radius[i]=scale*(source.crown+source.stem*Math.max(0,source.roots[i]-1))
+    // The blend shader measures the undeformed vertex, even in a gust.
+    // Keep an extra margin for coordinate rounding on outlying streets.
+    source.reach[i]=scale*source.root+.16
+    source.vertical[i*4+2]=NaN
     source.slots[i]=i
   }
   changed(mesh)
 }
-function packTrees(mesh,view){
+function hiddenTree(s,i,x,z){
+  const a=s.horizontal,v=s.vertical,k=i*4
+  if(Number.isNaN(v[k+2])){
+    const r=s.radius[i]+.16,h=s.matrices[i*16+5]
+    a[k]=x-r;a[k+1]=z-r;a[k+2]=x+r;a[k+3]=z+r
+    // The tree vertex shader's vertical wind travel is below 0.1 * h.
+    v[k]=(s.low-.15)*h-.1;v[k+1]=(s.high+.15)*h+.1
+    envelope(x-r,z-r,x+r,z+r,v,k+2)
+  }
+  return blocked(screen,a,v,i)
+}
+function packTrees(mesh,view,street=false){
   const s=sources.get(mesh)
   if(!s)return false
   const m=mesh.instanceMatrix.array,c=mesh.instanceColor?.array,r=mesh.geometry.attributes.rootScale.array
+  const zone=s.zone.value
   let count=0,dirty=false
   for(let i=0;i<s.count;i++){
-    const k=i*16
-    if(view&&!view.intersectsCircle(s.matrices[k+12],s.matrices[k+14],s.radius[i]))continue
+    const k=i*16,x=s.matrices[k+12],z=s.matrices[k+14]
+    if(view&&!view.intersectsCircle(x,z,s.radius[i]))continue
+    if(street&&((x-zone.x)**2+(z-zone.y)**2>(zone.w+s.reach[i])**2||
+        screen.cones.length&&hiddenTree(s,i,x,z)))continue
     if(s.slots[count]!==i){
       for(let j=0;j<16;j++)m[count*16+j]=s.matrices[k+j]
       for(let j=0;j<3;j++)c[count*3+j]=s.colors[i*3+j]
@@ -163,7 +187,7 @@ function restoreTrees(mesh){return packTrees(mesh,null)}
 function selectTrees(frustum){
   if(!this.boundingSphere)this.computeBoundingSphere()
   if(this.castShadow||!this.matrixWorld.equals(identity))return restoreTrees(this)
-  return packTrees(this,footprint.set(frustum))
+  return packTrees(this,footprint.set(frustum),!this.material.wireframe&&streetView(frustum))
 }
 
 export class Grove{
@@ -272,7 +296,7 @@ export class Grove{
         this.visibleCount++
       }
     }
-    for(const o of this.groups)rememberTrees(o)
+    for(const o of this.groups)rememberTrees(o,this.zone)
   }
 }
 const white=new T.Color(0xffffff)

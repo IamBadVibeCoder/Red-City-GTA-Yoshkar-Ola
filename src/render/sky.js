@@ -6,8 +6,8 @@ import {localHour} from './home-lights.js'
 import {streetTexture} from './textures.js'
 import * as T from 'three'
 import {random,clamp} from './mesh.js'
-const sunDay=new T.Color(0xffe6c6),gray=new T.Color(0xb9c0cc),night=new T.Color(0x2d3b53)
-const dusk=new T.Color(0xff8a4b),dry=new T.Color(0xe3d3bb),blue=new T.Color(0x8dbadb)
+const sunDay=new T.Color(0xffe6c6),gray=new T.Color(0xb9c0cc),night=new T.Color(0x1d2c43)
+const dusk=new T.Color(0xff8a4b),dry=new T.Color(0xe1d7c6),blue=new T.Color(0x8dbadb)
 function atmosphere(scene){
   // The channels contain light integrated through a 3D layer, transmittance
   // and optical thickness respectively. See tools/clouds.cpp.
@@ -48,10 +48,11 @@ function atmosphere(scene){
       vec3 sky=mix(horizon,zenith,sqrt(y));
       float translucent=clamp((info.g*.56+.012+info.r*.63)*(1.36-overcast*.83),0.,1.);
       float relief=.40*thin.r+.60*streaks.r-.50;
-      vec3 clouds=mix(vec3(.061,.059,.059),vec3(.285,.276,.261),
-        clamp(.47+info.r*.95-info.b*1.05+relief*.28,0.,1.));
-      clouds*=mix(.18,1.17,skyDay)*(1.31-.82*overcast);
-      clouds+=light*(.025+.085*info.r)*pow(nearSun,6.);
+      vec3 clouds=mix(vec3(.038,.052,.079),vec3(.326,.329,.332),
+        clamp(.47+info.r*1.04-info.b*1.14+relief*.34,0.,1.));
+      clouds*=mix(.134,1.17,skyDay)*(1.31-.82*overcast);
+      // Let the warm light of the low sun spill onto the blue-grey cloud base.
+      clouds+=light*(.034+.126*info.r)*pow(nearSun,6.);
       sky=mix(sky,clouds,c);
       vec3 bright=light*mix(1.,translucent,c);
       float breaks=smoothstep(.19,.53,info.r*.5+fine.g*.29+thin.g*.13+streaks.g*.21+relief*.39);
@@ -147,20 +148,22 @@ export class Sky {
     const sun=this.sun,fill=this.fill,fog=this.scene.fog
     this.night=1-day
     this.lamps=clamp((hr-15.35)*1.42,0,1)+clamp((7.9-hr)*1.55,0,1)
-    sun.intensity=day*(3.28-cloud*2.52)+.22
-    sun.color.copy(sunDay).lerp(dusk,haze*.82).lerp(gray,cloud*.18).lerp(blue,1-day)
+    // Keep a soft directional key in heavy cloud. Cooler skylight and
+    // weaker reflected ground light preserve the form of unlit facades.
+    sun.intensity=day*(3.57-cloud*2.38)+.21
+    sun.color.copy(sunDay).lerp(dusk,haze*.71).lerp(gray,cloud*.18).lerp(blue,1-day)
     sun.target.position.set(Math.round(p.x),0,Math.round(p.z))
     const bearing=(a-2.614)*1.23-.066
     sun.position.set(92*Math.sin(bearing),Math.max(14,47*Math.abs(Math.sin(a))),-92*Math.cos(bearing)).add(sun.target.position)
-    fill.color.set(0xcfdfff).lerp(gray,cloud*.32).lerp(night,.49*(1-day))
-    fill.groundColor.set(0xc6aa91).lerp(night,.61*(1-day))
-    fill.intensity=1.48+.38*cloud-.72*(1-day)
-    fog.color.copy(dry).lerp(gray,.16+cloud*.34).lerp(dusk,haze*.4).multiplyScalar(1-.73*cloud).lerp(night,1-day)
+    fill.color.set(0xc4ddff).lerp(gray,cloud*.24).lerp(night,.57*(1-day))
+    fill.groundColor.set(0xb7a69a).lerp(night,.72*(1-day))
+    fill.intensity=1.36+.31*cloud-.66*(1-day)
+    fog.color.copy(dry).lerp(gray,.2+cloud*.56).lerp(dusk,haze*.4).multiplyScalar(1-.68*cloud).lerp(night,1-day)
     fog.density=(.84+.135*cloud+.81*rain)/range
     this.shell.position.copy(view.position)
     const uni=this.shell.material.uniforms
     uni.seconds.value=t;uni.horizon.value.copy(fog.color)
-    uni.zenith.value.set(0x4487c4).lerp(gray,.59*cloud).lerp(night,1-day)
+    uni.zenith.value.set(0x3371ae).lerp(gray,.59*cloud).lerp(night,1-day).multiplyScalar(.42+.58*day)
     uni.sun.value.subVectors(sun.position,sun.target.position).normalize()
     uni.light.value.copy(sun.color).multiplyScalar(day*(1.1-.86*cloud))
     uni.overcast.value=cloud

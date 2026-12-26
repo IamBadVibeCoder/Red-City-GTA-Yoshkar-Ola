@@ -24,7 +24,12 @@ const material=()=>new T.ShaderMaterial({
       vec3 e=texture2D(rgb,uv+vec2(inv.x,0.)).rgb;
       vec3 avg=(e+w+n+s)*.25;
       float contrast=abs(luma(n-s))+abs(luma(w-e));
-      vec3 col=mix(center,avg,.118+.26*smoothstep(.07,.51,contrast));
+      // Resolve high contrast edges along their tangent. A slight boost
+      // on low contrast surfaces keeps brick joints and car trim legible.
+      float across=abs(luma(n-s));
+      vec3 tangent=mix(n+s,w+e,smoothstep(-.075,.075,2.*across-contrast))*.5;
+      vec3 col=max(vec3(0.),mix(center,avg,-.105+.25*smoothstep(.018,.39,contrast)));
+      col=mix(col,tangent,.25*smoothstep(.08,.51,contrast));
       float z=distAt(uv);
       if(z<88.){
         // Symmetric pairs cancel the contribution of a single tilted plane.
@@ -33,7 +38,6 @@ const material=()=>new T.ShaderMaterial({
         float shade=0.;
         vec2 axis=vec2(.707,.707);
         // Expose the five independent pairs to the shader compiler.
-        // Keep the halo loop below intact to preserve its runtime trig.
         vec2 off;
         float d1,d2,t,ridge;
         #pragma unroll_loop_start
@@ -48,20 +52,19 @@ const material=()=>new T.ShaderMaterial({
         #pragma unroll_loop_end
         col*=1.-min(shade*.116,.45)*(1.-smoothstep(41.,88.,z));
       }
-      vec3 halo=vec3(0.);
-      for(int i=0;i<6;i++){
-        float a=float(i)*2.39996;
-        vec2 offset=vec2(cos(a),sin(a))*(2.5+float(i)*1.81);
-        vec3 t=texture2D(rgb,uv+inv*offset).rgb;
-        halo+=max(vec3(0.),t-.41);
-      }
-      col+=halo*.054;
-      col=mix(vec3(luma(col)),col,.835);
-      col*=1.025;
-      col=col*(1.14+col*.15)/(1.+col*.45);
+      // Fixed disk offsets and reuse of the edge samples for the
+      // inner glow. Lighter areas keep their chroma on wet pavement.
+      vec3 halo=max(vec3(0.),avg-.46);
+      halo+=max(vec3(0.),texture2D(rgb,uv+inv*vec2(3.21,2.38)).rgb-.46);
+      halo+=max(vec3(0.),texture2D(rgb,uv+inv*vec2(-3.17,5.87)).rgb-.46);
+      halo+=max(vec3(0.),texture2D(rgb,uv+inv*vec2(-6.87,-4.52)).rgb-.46);
+      halo+=max(vec3(0.),texture2D(rgb,uv+inv*vec2(5.74,-8.13)).rgb-.46);
+      col+=halo*.065;
+      col=mix(vec3(luma(col)),col,.931);
+      col=col*(1.105+col*.25)/(1.+col*.42);
       vec2 screen=2.*(uv-.5);
       col*=1.-.092*dot(screen,screen);
-      col+=vec3(.0038,.0032,.0027);
+      col+=vec3(.0018,.0022,.003);
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
     }`
@@ -72,15 +75,21 @@ const material=()=>new T.ShaderMaterial({
 // image, keeping both geometry and depth processing at the lower resolution.
 function upsample(geo){
   const triangle=new T.Mesh(geo,new T.ShaderMaterial({
-    uniforms:{rgb:{value:null}},depthTest:false,depthWrite:false,
+    uniforms:{rgb:{value:null},sourceSize:{value:new T.Vector2()}},depthTest:false,depthWrite:false,
     vertexShader:`
       varying vec2 uv0;
       void main(){ uv0=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`,
     fragmentShader:`
       uniform sampler2D rgb;
+      uniform vec2 sourceSize;
       varying vec2 uv0;
       void main(){
-        gl_FragColor=texture2D(rgb,uv0);
+        // Tighten the bilinear footprint near texel centres. One fetch,
+        // with no overshoot or extra halos on bright lights and wires.
+        vec2 p=uv0*sourceSize-.5;
+        vec2 f=fract(p);
+        vec2 shift=f*(1.-f)*(2.*f-1.);
+        gl_FragColor=texture2D(rgb,uv0+.72*shift/sourceSize);
       }`
   }))
   triangle.frustumCulled=false
@@ -114,6 +123,7 @@ export class Film{
         this.small=new T.FramebufferTexture(w,h)
         this.small.magFilter=this.small.minFilter=T.LinearFilter
         this.copy.material.uniforms.rgb.value=this.small
+        this.copy.material.uniforms.sourceSize.value.set(w,h)
       }
       // Three rounds in setViewport but floors when a render target is
       // unbound. Cover both paths at non-integral device pixel ratios.

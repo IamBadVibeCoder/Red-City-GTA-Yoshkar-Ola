@@ -21,6 +21,8 @@ uniform sampler2D rcWaves;
 uniform float rcWind,rcRain,rcWet,rcClock,rcDark,rcLamps,rcMirror;
 uniform vec3 rcSun,rcBright,rcSky;
 uniform vec3 rcBulbs[5];
+uniform vec4 rcLampLine[5];
+uniform int rcLampCount;
 vec3 reflected(vec2 offset,vec3 ray){
   // Project the mirrored surface into a single probe at pavement level.
   // Terrain vertices below street level require the opposite Y displacement.
@@ -68,34 +70,44 @@ const gloss=`
   #endif
   vec3 N=normalize(vec3(noise.x,1.,noise.y));
   vec3 ray=reflect(-eye,N);
-  float grazing=pow(1.-clamp(abs(eye.y),.0,1.),3.);
+  float facing=1.-clamp(abs(eye.y),.0,1.);
+  float grazing=facing*facing*facing;
   vec2 offset=vec2(noise.x*.19,noise.y*.43)*(1.55-gloss);
   vec3 mirror=reflected(offset,ray);
   vec3 glint=vec3(0.);
-  float ang=max(0.,dot(ray,rcSun));
-  float sunlight=pow(ang,203.)*.133+pow(ang,783.)*.36;
-  glint+=rcBright*sunlight*gloss;
+  float ang=clamp(dot(ray,rcSun),0.,1.);
+  float sunHalo=exp2(293.*(ang-1.));
+  float sunCore=sunHalo*sunHalo;
+  glint+=rcBright*(.133*sunHalo+.36*sunCore*sunCore)*gloss;
   float lamplight=0.;
-  if(rcLamps>.01&&d<84.){
+  if(rcLamps>.01&&d<84.&&rcLampCount>0){
+    float broken=smoothstep(.31,.59,gloss+tiny.x*.44+tiny.y*.58);
+    float sparkle=0.;
     for(int i=0;i<5;i++){
+      if(i>=rcLampCount)break;
       vec3 bulb=rcBulbs[i]-rcWorld;
-      float q=dot(bulb,bulb);
-      float u=max(dot(ray,bulb*inversesqrt(q)),0.);
-      float intensity=clamp(469./q,.0,1.);
-      vec3 line=rcBulbs[i]-cameraPosition;
-      float len=max(1.,length(line.xz));
-      float scatter=dot(eyePos.xz,vec2(line.z,-line.x))/len+noise.x*.86;
-      float center=length(eyePos.xz)/len-cameraPosition.y/(cameraPosition.y+rcBulbs[i].y);
-      float strip=exp(-scatter*scatter*8.-center*center*127.);
-      float broken=smoothstep(.31,.59,gloss+tiny.x*.44+tiny.y*.58);
-      float streak=pow(u,205.)*.18+pow(u,952.)*.85+strip*(.12+gloss*.72);
-      streak*=.45+broken*1.65;
-      glint+=vec3(1.,.558,.247)*rcLamps*streak*intensity;
-      lamplight+=rcLamps*1.65*pow(clamp(67./q,.0,1.),2.);
+      float inv=inversesqrt(max(1.,dot(bulb,bulb)));
+      float falloff=inv*inv;
+      float poolLight=min(1.,73.*falloff);
+      lamplight+=poolLight*poolLight;
+      // The reflection lies between the eye and the light. A radial
+      // distance would also paint a streak in the opposite direction.
+      // Use both heights relative to this particular patch of bridge.
+      vec4 axis=rcLampLine[i];
+      float along=dot(-eyePos.xz,axis.xy)*axis.z;
+      float center=(along*(eyePos.y+bulb.y)-eyePos.y)*axis.w;
+      float scatter=dot(eyePos.xz,vec2(axis.y,-axis.x))+noise.x*1.26;
+      float strip=exp2(-9.7*scatter*scatter-144.*center*center)*clamp(along*24.,0.,1.);
+      float u=min(1.,dot(ray,bulb)*inv);
+      float halo=exp2(292.*(u-1.));
+      float core=halo*halo;
+      float streak=.19*halo+.81*core*core*halo+strip*(.086+gloss*.72);
+      sparkle+=streak*min(1.,469.*falloff);
     }
+    glint+=vec3(1.,.586,.286)*rcLamps*sparkle*(.39+broken*1.69);
   }
   outgoingLight*=vec3(1.,.981,.962)*(.89-.56*rcWet);
-  outgoingLight+=lamplight*diffuseColor.rgb*vec3(.236,.137,.070);
+  outgoingLight+=rcLamps*lamplight*diffuseColor.rgb*vec3(.528,.315,.158);
   float spec=clamp(water*(.086+.34*grazing),0.,.51);
   #ifdef BLACKTOP
     spec*=.83+.58*pool;
@@ -134,10 +146,12 @@ const ripples=`
   float highlight=pow(max(0.,flare),27.)*smoothstep(.48,.85,crest)*.153;
   outgoingLight=body*(.66+.48*crest+.19*rough.g)+rcBright*(split+highlight);
   if(rcLamps>.01){
+    vec2 flatRay=normalize(ray.xz);
     for(int i=0;i<5;i++){
+      if(i>=rcLampCount)break;
       vec3 bulb=rcBulbs[i]-rcWorld;
       float q=dot(bulb,bulb);
-      float line=dot(normalize(bulb.xz),normalize(ray.xz));
+      float line=dot(normalize(bulb.xz),flatRay);
       float nearby=clamp(725./max(1.,q),0.,1.);
       float stripe=pow(max(0.,line),612.)*(.04+shimmer*shimmer);
       outgoingLight+=vec3(.8,.411,.12)*stripe*nearby*rcLamps;
@@ -160,19 +174,71 @@ function insert(mat,uniforms,water=false,uv='vMapUv',road=false){
 function halos(scene){
   const map=canvasTexture(96,96,g=>{
     const f=g.createRadialGradient(48,48,1,48,48,48)
-    f.addColorStop(0,'rgba(255,230,179,1)')
-    f.addColorStop(.15,'rgba(255,188,119,.4)')
-    f.addColorStop(.37,'rgba(252,149,71,.153)')
-    f.addColorStop(1,'rgba(245,136,68,0)')
+    f.addColorStop(0,'rgba(255,244,215,1)')
+    f.addColorStop(.055,'rgba(255,228,175,.72)')
+    f.addColorStop(.145,'rgba(255,202,136,.347)')
+    f.addColorStop(.32,'rgba(252,172,99,.13)')
+    f.addColorStop(.59,'rgba(247,157,86,.049)')
+    f.addColorStop(.83,'rgba(245,154,83,.013)')
+    f.addColorStop(1,'rgba(245,154,83,0)')
     g.fillStyle=f;g.fillRect(0,0,96,96)
   },false)
   const mat=new T.MeshBasicMaterial({map,transparent:true,blending:T.AdditiveBlending,depthWrite:false,fog:false})
-  const m=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,256)
+  // The lens and a soft shaft in damp air share a single instance.
+  // Local z marks the second card. Its height comes from the unused
+  // third axis of the lens transform. Both are depth-tested against cars
+  // and facades. No extra light, transparent pass or scene depth texture.
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute([
+    -.5,.5,0, .5,.5,0, -.5,-.5,0, .5,-.5,0,
+    -.5,.5,1, .5,.5,1, -.5,-.5,1, .5,-.5,1],3))
+  geometry.setAttribute('uv',new T.Float32BufferAttribute([0,1,1,1,0,0,1,0,0,1,1,1,0,0,1,0],2))
+  geometry.setIndex([0,2,1,2,3,1,4,6,5,6,7,5])
+  mat.userData.mist={value:0}
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.rcMist=mat.userData.mist
+    shader.vertexShader='varying float rcShaft;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      vec3 transformed=vec3(position.xy,0.);
+      rcShaft=position.z;
+      if(rcShaft>.5){
+        float width=max(.001,length(instanceMatrix[0].xyz));
+        float drop=length(instanceMatrix[2].xyz)/width;
+        transformed.x=position.x*drop*(.28+1.12*(1.-uv.y));
+        transformed.y=(uv.y-1.)*drop;
+      }`)
+    shader.fragmentShader='varying float rcShaft; uniform float rcMist;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      if(rcShaft>.5){
+        float x=vMapUv.x*2.-1.;
+        float halo=1.-x*x;
+        float fall=vMapUv.y*vMapUv.y;
+        diffuseColor*=vec4(1.,.63,.32,rcMist*halo*halo*fall);
+      }else{
+        #include <map_fragment>
+      }`)
+  }
+  const m=new T.InstancedMesh(geometry,mat,256)
   m.instanceMatrix.setUsage(T.DynamicDrawUsage)
   m.frustumCulled=false;m.count=0;m.renderOrder=8
   scene.add(m);return m
 }
 const val=value=>({value})
+// Per-camera constants for five streetlights, shared by every pavement
+// fragment. The rear-view mirror draws the same roads with a different eye.
+function alignLamps(uniforms){
+  let last
+  const align=(_,scene,camera)=>{
+    if(last===camera||uniforms.rcLamps.value<=.01)return
+    last=camera
+    const p=camera.position
+    for(let i=0;i<uniforms.rcLampCount.value;i++){
+      const b=uniforms.rcBulbs.value[i]
+      const x=b.x-p.x,z=b.z-p.z,inv=1/Math.sqrt(Math.max(.0001,x*x+z*z))
+      uniforms.rcLampLine.value[i].set(x*inv,z*inv,inv,1/Math.max(1,p.y+b.y))
+    }
+  }
+  align.invalidate=()=>{last=null}
+  return align
+}
 export class RainLight{
   constructor(scene,world,mat){
     const t=streetTexture('spec-gloss')
@@ -194,7 +260,8 @@ export class RainLight{
       rcClock:val(0),rcWind:val(0),rcRain:val(0),rcWet:val(0),rcMirror:val(0),rcDark:val(0),rcLamps:val(0),
       rcSun:val(new T.Vector3()),rcBright:val(new T.Color()),rcSky:val(scene.fog.color),
       rcImage:val(null),rcProject:val(new T.Matrix4()),rcStone:val(t),rcWaves:val(waves),
-      rcBulbs:val(Array.from({length:5},()=>new T.Vector3()))
+      rcBulbs:val(Array.from({length:5},()=>new T.Vector3())),
+      rcLampLine:val(Array.from({length:5},()=>new T.Vector4())),rcLampCount:val(0)
     }
     this.wake=wake(scene,this.uniforms)
     this.riverLamps=riverLamps(scene,this.uniforms,world)
@@ -205,6 +272,8 @@ export class RainLight{
     road.anisotropy=4
     insert(mat.tar,{...this.uniforms,rcStone:val(road)},false,'rcWorld.xz*.078125',true)
     for(const k of ['promenade','plaza','paving'])insert(mat[k],this.uniforms,false,k==='paving'?'rcWorld.xz*.078':'vMapUv')
+    this.align=alignLamps(this.uniforms)
+    for(const k of ['tar','promenade','plaza','paving'])mat[k].onBeforeRender=this.align
     mat.lawn.userData.planar=true
     mat.stripes.userData.planar=true
   }
@@ -219,6 +288,8 @@ export class RainLight{
     u.rcBright.value.copy(shade.light.value)
     u.rcDark.value=sky.night
     u.rcLamps.value=sky.lamps
+    this.align.invalidate()
+    u.rcLampCount.value=0
     const m=this.halo,o=this.o,bulbs=u.rcBulbs.value
     m.count=0
     let shining=null
@@ -246,19 +317,23 @@ export class RainLight{
       }
       near.sort((a,b)=>a.range-b.range)
       shining=near
-      for(let i=0;i<bulbs.length;i++){
+      u.rcLampCount.value=Math.min(bulbs.length,near.length)
+      for(let i=0;i<u.rcLampCount.value;i++){
         const b=near[i]
-        if(b&&Number.isFinite(b.range))bulbs[i].set(b.x,b.y,b.z)
-        else bulbs[i].set(1e4,0,1e4)
+        bulbs[i].set(b.x,b.y,b.z)
       }
       o.quaternion.copy(camera.quaternion)
-      const glow=(x,y,z,scale)=>{
+      const haze=1+.09*(sky.night||0)+.29*(s.weather.rain||0)
+      const tilt=clamp(1-Math.abs(camera.matrixWorld.elements[9])*1.5,0,1)
+      m.material.userData.mist.value=(.047+.097*sky.night+.17*(s.weather.rain||0))*tilt
+      const glow=(x,y,z,scale,drop)=>{
         vp.set(x,y,z)
         const d=vp.distanceTo(p)
         if(d>373||m.count>=256)return
-        v.subVectors(p,vp).normalize()
-        o.position.copy(vp).addScaledVector(v,.27)
-        o.scale.setScalar(scale*(1+Math.min(1.34,d*.007))*clamp((373-d)/62,0,1))
+        v.subVectors(p,vp)
+        o.position.copy(vp).addScaledVector(v,.27/Math.max(.27,d))
+        o.scale.setScalar(haze*scale*(1+Math.min(1.34,d*.007))*clamp((373-d)/62,0,1))
+        o.scale.z=drop*clamp((132-d)/55,0,1)
         o.updateMatrix();m.setMatrixAt(m.count++,o.matrix)
       }
       // Include traffic lights and permanent lamps in one distance order
@@ -266,8 +341,8 @@ export class RainLight{
       for(const b of near){
         if(m.count>=256)break
         if(b.twin){
-          for(const head of b.twin)glow(head.x,head.y,head.z,2.09)
-        }else glow(b.x,b.y,b.z,b.rail?1.34:b.small?2.39:2.77)
+          for(const head of b.twin)glow(head.x,head.y,head.z,2.09,3.8)
+        }else glow(b.x,b.y,b.z,b.rail?1.34:b.small?2.39:2.77,b.rail?2.1:Math.min(7.7,Math.max(1,b.y-.3)))
       }
       m.material.opacity=(.53+.37*sky.night)*sky.lamps
       uploadActive(m)
@@ -288,12 +363,17 @@ export class RainLight{
     const turn=Math.abs(camera.quaternion.dot(this.facing??camera.quaternion))
     if(!fresh){
       if(q>0){
-        if(turn>.9991&&(this.frame++%(q===1?4:2)))return
+        // A forced refresh after a resize or turn starts a new interval.
+        // Avoid drawing the same reflection again on the very next frame.
+        if(turn>.9991&&s.t>=this.lastProbe&&Math.abs(s.minutes-this.lastLight)<2&&
+          (probe.position.x-camera.position.x)**2+(probe.position.z-camera.position.z)**2<24**2&&
+          ++this.frame<(q===1?4:2))return
       }else if(turn>.993&&this.lastProbe<=s.t&&s.t-this.lastProbe<.295&&
         Math.abs(s.minutes-this.lastLight)<2&&Math.abs(camera.fov+9-probe.fov)<1&&
         (probe.position.x-camera.position.x)**2+(probe.position.z-camera.position.z)**2<16&&
         Math.abs(probe.position.y+camera.position.y)<1)return
     }
+    this.frame=0
     this.lastProbe=s.t;this.lastLight=s.minutes
     if(!this.facing)this.facing=new T.Quaternion()
     this.facing.copy(camera.quaternion)

@@ -14,11 +14,14 @@ export function dippedMask(){
   const n=96,data=new Uint8Array(n*n*4)
   for(let i=0;i<n;i++)for(let j=0;j<n;j++){
     const x=(i+.5)*2/n-1,y=(j+.5)*2/n-1
-    const lobe=side=>Math.exp(-((x-side*.19)**2*7.7+(y+.043)**2*14.1))
-    const cutoff=clamp((.238+.067*x-y)*5.91,0,1)
-    const core=(lobe(1)+lobe(-1))*.49
-    const broad=Math.exp(-1.7*x*x-3.1*y*y)*.297
-    const k=clamp((.183+.817*cutoff)*(core+broad),0,1)
+    // Two hot spots below a dipped cutoff. A lower, much wider lobe
+    // lights the verge close to the car without washing out upper walls.
+    const horizontal=Math.exp(-((x-.158)**2)*25)+Math.exp(-((x+.158)**2)*25)
+    const core=.515*horizontal*Math.exp(-((y+.012)**2)*32)
+    const broad=.414*Math.exp(-2.87*x*x-6.64*(y+.156)**2)
+    const spill=.069*Math.exp(-1.56*x*x-2.21*(y+.19)**2)
+    const cutoff=clamp((.162+.093*x-y)*10.7,0,1)
+    const k=clamp((.087+.913*cutoff*cutoff*(3-2*cutoff))*(core+broad)+spill,0,1)
     data.set([255*k,255*k,255*k,255],(j*n+i)*4)
   }
   const tex=new T.DataTexture(data,n,n)
@@ -83,11 +86,12 @@ export class LowBeams{
     l.angle=.49
     l.color.setHex(0xf4f8ff)
     l.intensity=4.75+power*7.42
-    let range=scenery(g.world,l.position,ray,22)
+    let range=22
     for(const c of g.life.cars){
       if(Math.abs(c.x-p.x)>range+9||Math.abs(c.z-p.z)>range+9)continue
       range=throughCar(l.position,ray,c,range)
     }
+    range=scenery(g.world,l.position,ray,range)
     l.distance=Math.min(22,range+Math.max(1.94,.39*range))
     this.source=null
     this.next=-1
@@ -121,11 +125,14 @@ export class LowBeams{
     l.target.position.copy(origin).addScaledVector(ray,21)
     l.target.position.y-=.824
     if(this.next<g.t||this.next>g.t+.15||Math.abs(c.yaw-this.angle)>.11){
-      let reach=scenery(g.world||g.life.world,origin,ray,36)
+      // Stop the fine street ray at the closest vehicle. In a queue
+      // only a few samples of the road are visible past the bonnet.
+      let reach=36
       for(const other of g.life.cars){
         if(c===other||Math.abs(other.x-c.x)>reach+9||Math.abs(other.z-c.z)>reach+9)continue
         reach=throughCar(origin,ray,other,reach)
       }
+      reach=scenery(g.world||g.life.world,origin,ray,reach)
       this.next=g.t+.108
       this.angle=c.yaw
       this.reach=Math.min(37,reach+Math.max(3.82,reach*.176))

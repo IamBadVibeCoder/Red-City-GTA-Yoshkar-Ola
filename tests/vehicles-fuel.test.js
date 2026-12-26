@@ -185,7 +185,10 @@ test('A uniformed attendant walks up on either side, confirms once, breaks away 
       const {x,z}=n
       g.step(1/30,{})
       const d=Math.hypot(n.x-x,n.z-z)
-      assert.ok(d<.145,'no warp')
+      // A sprint after gunfire is faster than a 4.35 m/s dodge. A step
+      // must still fit both the speed reported by the NPC and its mode.
+      const speedLimit=n.boltUntil>life.time?5.35:4.35
+      assert.ok(d<=Math.min(n.speed,speedLimit)/30+1e-8,'no warp')
       travel+=d
       assert.equal(insideCar(n,car,.32),false)
       assert.ok(!world.blocked(n.x,n.z,.32,0))

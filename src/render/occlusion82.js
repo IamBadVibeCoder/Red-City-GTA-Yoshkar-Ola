@@ -98,12 +98,22 @@ export function makeCone(x,z,X,Z,bottom,top){
 }
 
 const point=new Vector3(),identity=new Matrix4()
-const cones=[]
+const cones=[],views=new WeakMap()
 export const screen={cones,eye:null,removed:0}
+// The renderer owns a different Frustum object and reuses it across
+// passes. Never apply the street camera's limits to another view.
+export function streetView(frustum){
+  const view=screen.eye&&views.get(screen.eye)
+  if(!view||view.scene?.overrideMaterial)return false
+  for(let i=0;i<6;i++)if(!view.frustum.planes[i].equals(frustum.planes[i]))return false
+  return true
+}
 export function collect(terrain,camera,frustum,uniforms){
   cones.length=0
   screen.eye=null;screen.removed=0
   if(!camera.isPerspectiveCamera||camera.isArrayCamera)return
+  screen.eye=camera
+  views.set(camera,{frustum,scene:terrain.scene})
   const near=frustum.planes[5],eye=camera.position,c=uniforms.rcPlane.value,t=uniforms.rcTilt.value
   screen.x=eye.x;screen.z=eye.z;screen.y=eye.y;screen.h=c.z;screen.tx=t.x;screen.tz=t.y
   for(const {mesh:tile} of terrain.active.values()){
@@ -154,7 +164,6 @@ export function collect(terrain,camera,frustum,uniforms){
   if(!cones.length)return
   cones.sort((a,b)=>b.score-a.score)
   if(cones.length>5)cones.length=5
-  screen.eye=camera
 }
 
 export function blocked(ctx,h,v,i){

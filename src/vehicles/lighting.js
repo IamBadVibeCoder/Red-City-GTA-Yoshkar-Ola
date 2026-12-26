@@ -53,7 +53,7 @@ export function makePools(variant,w,l,span,taxi,special=false,style) {
     const lens=lensCenters[style]
     const cx=s*(lens?lens[0]:variant===2?.656:style==='cross'||style==='retro'?.626:w*(variant===4?.687:.62))
     const h=lens?lens[1]:variant===4?.759:variant===2?.821:style==='cross'?.692:.623
-    spot(0xffefd0,cx*1.6,ground+.003,-l-4.77,4.2,11.44,0,'beam')
+    spot(0xffefd0,cx*1.82,ground+.003,-l-5.22,4.62,12.38,0,'beam')
     spot(0xffe6c6,cx,ground+.004,-l-1.42,1.52,4.06,0,'front')
     spot(0xff2914,cx,ground+.003,l+.56,1.39,3.8,0,'tail')
     spot(0xff2111,cx,ground+.002,l+.64,.32,3.24,0,'red')
@@ -86,8 +86,8 @@ export function paintPools(pools,c,time,night) {
   const power=.13+.87*night+.11*rain
   const flash=Math.floor(time*10)%4,clear=transmission(c)
   const values={
-    beam:active?.247*power*clear:0,
-    front:active?.189*power*clear:0,
+    beam:active?(.247+.114*night)*power*clear:0,
+    front:active?(.189+.073*night)*power*clear:0,
     bulb:active?(pools.imported?.052:.139)+.29*night:0,
     stop:brake?(pools.imported?.16:.41):active?(pools.imported?.074:.16)+.16*night:0,
     red:brake?.26*power:active?.12*power:0,

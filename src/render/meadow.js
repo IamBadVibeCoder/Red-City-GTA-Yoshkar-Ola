@@ -6,6 +6,7 @@ import {habitat} from './vegetation.js'
 import {streetTexture} from './textures.js'
 import {quayGrass} from './quay-grass.js'
 import {Footprint} from './footprint.js'
+import {streetView} from './occlusion82.js'
 
 const span=12,N=15,level={park:-.061,forest:-.078,grass:-.05,farmland:-.069}
 const shade=new T.Color()
@@ -150,6 +151,17 @@ function grassMaterial(time,visitor,onReady){
   return m
 }
 const identity=new T.Matrix4()
+// Once the fade in grassMaterial reaches zero, both crossed cards and
+// the ground patch have zero area. Bound the exact shader limit from
+// above. Around fract() discontinuities keep the full non-remote radius.
+// Include small advances so walking does not reupload all three buffers
+// for each step. The shader continues to read the live visitor position.
+const travel=.64
+function grassLimit(row,radius){
+  if(row.remote)return radius*1.386+.16+travel
+  const phase=row.s*5.736,f=phase-Math.floor(phase)
+  return radius*(f<.01?1:.713+.287*f)+.16+travel
+}
 export class Meadow{
   cache=new Map()
   queue=[]
@@ -203,6 +215,8 @@ export class Meadow{
   collectGrass(radius){
     const {patches,strips}=this
     const limit=this.mesh.geometry.attributes.patchPosition.count
+    this.limits??=new Float32Array(limit)
+    this.fadeRadius=radius
     patches.length=strips.length=0
     for(const {rows} of this.cache.values()){
       let strip
@@ -224,36 +238,60 @@ export class Meadow{
         strip.right=Math.max(strip.right,x+r)
         strip.bottom=Math.max(strip.bottom,z+r)
         strip.count++
+        this.limits[patches.length]=grassLimit(row,radius)**2
         patches.push(row)
       }
     }
   }
   selectGrass(frustum){
     const mesh=this.mesh
-    return this.packGrass(mesh.castShadow||!mesh.matrixWorld.equals(identity)?null:this.view.set(frustum))
+    const view=mesh.castShadow||!mesh.matrixWorld.equals(identity)?null:this.view.set(frustum)
+    return this.packGrass(view,view&&!mesh.material.wireframe&&streetView(frustum))
   }
   // Three uploads instanced attributes after intersectsFrustum. Compact
   // independently for the main camera and mirrors. Unmoved runs already
   // occupy the right slots, so a stationary view requires no uploads.
-  packGrass(view){
+  packGrass(view,street=false){
     const geometry=this.mesh.geometry
     const {patchPosition,grassSize,grassDye}=geometry.attributes
+    const visitor=this.visitor.value
+    const filter=street&&this.fadeRadius===visitor.z
+    if(filter&&(this.maskX===undefined||(visitor.x-this.maskX)**2+(visitor.y-this.maskZ)**2>travel**2)){
+      this.maskX=visitor.x;this.maskZ=visitor.y
+    }
     let n=0,dirty=false
     for(const strip of this.strips){
       if(view&&!view.intersectsBox(strip.left,strip.top,strip.right,strip.bottom)){
         strip.slot=-1
         continue
       }
-      if(strip.slot===n){n+=strip.count;continue}
+      // One bit per patch (at most 24). A turn or an advance can expose
+      // new blades even when the first GPU slot of this strip is unchanged.
+      let mask=(1<<strip.count)-1
+      if(filter){
+        if(strip.x===this.maskX&&strip.z===this.maskZ)mask=strip.coverage
+        else{
+          for(let j=0;j<strip.count;j++){
+            const row=this.patches[strip.start+j]
+            if((row.x-this.maskX)**2+(row.z-this.maskZ)**2>this.limits[strip.start+j])mask&=~(1<<j)
+          }
+          strip.x=this.maskX;strip.z=this.maskZ;strip.coverage=mask
+        }
+      }
+      if(!mask){strip.slot=-1;continue}
+      if(strip.slot===n&&strip.mask===mask){n+=strip.used;continue}
+      strip.mask=mask
       dirty=true
       strip.slot=n
       for(let i=strip.start;i<strip.start+strip.count;i++){
+        if(!(mask&(1<<(i-strip.start))))continue
         const {x,y,z,h,c,s,id,side,remote,r,g,b,leaves}=this.patches[i]
         patchPosition.setXYZW(n,x,y,z,id+(remote?8:0))
         grassSize.setXYZW(n,side,h,c,s)
         grassDye.setXYZW(n,r,g,b,leaves)
         n++
       }
+      strip.used=n-strip.slot
     }
     geometry.instanceCount=n
     if(dirty)for(const a of [patchPosition,grassSize,grassDye]){

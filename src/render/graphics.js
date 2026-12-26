@@ -1,3 +1,4 @@
+import {vehicleWeather} from '../vehicles/materials.js'
 import {OnlineVisuals} from '../net/visuals.js'
 import {collect,screen as wallMask} from './occlusion82.js'
 import {Relief} from './relief.js'
@@ -159,6 +160,19 @@ export class Graphics {
     this.gunfire=new Gunfire(s)
     this.quality(q)
     const shadows=this.shadows=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({transparent:true,opacity:.81,map:shade(),depthWrite:false}),240)
+    // One instance stream for people, cars and fixtures. Only the long
+    // wheelbase pads use a rounded footprint extending to both axles.
+    shadows.material.onBeforeCompile=shader=>{
+      const pad='varying float rcAxle;\n'
+      shader.vertexShader=pad+shader.vertexShader.replace('#include <uv_vertex>',`
+        #include <uv_vertex>
+        vec3 axis=instanceMatrix[1].xyz;
+        rcAxle=step(25.,dot(axis,axis));`)
+      shader.fragmentShader=pad+shader.fragmentShader.replace('#include <map_fragment>',`
+        vec2 p=vMapUv-.5;
+        vec2 wheelUv=.5+p*(1.-rcAxle*.54*(1.-4.*p*p));
+        diffuseColor*=texture2D(map,wheelUv);`)
+    }
     shadows.frustumCulled=false;shadows.count=0;s.add(shadows)
     this.tmp=new T.Object3D()
     this.stashMesh=new T.InstancedMesh(treasure(),new T.MeshLambertMaterial({vertexColors:true}),90)
@@ -789,6 +803,7 @@ export class Graphics {
     this.steps.update(s)
     this.sync(s,dt)
     if(!s.room){
+      vehicleWeather(s.weather.rain,this.sky.night)
       this.trails.update(s,this.cars)
       this.washPlant.update(s,this.cars)
     }

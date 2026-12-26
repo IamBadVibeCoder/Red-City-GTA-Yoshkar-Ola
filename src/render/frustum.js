@@ -1,4 +1,4 @@
-import {blocked,screen,facade,envelope} from './occlusion82.js'
+import {blocked,screen,facade,envelope,streetView} from './occlusion82.js'
 import {Box3,Matrix4,Sphere} from 'three'
 import {Footprint} from './footprint.js'
 
@@ -68,7 +68,8 @@ function blocks(g,margin,pad=margin,occludable=false){
     if(vertical){
       vertical[slot]=low.y-.05
       vertical[slot+1]=high.y+.05
-      envelope(low.x-.2,low.z-.2,high.x+.2,high.z+.2,vertical,slot+2)
+      const padding=Math.max(.2,pad+.1)
+      envelope(low.x-padding,low.z-padding,high.x+padding,high.z+padding,vertical,slot+2)
     }
     coarse.union(box)
     if(end<idx.length&&end%step)continue
@@ -94,6 +95,7 @@ function clipped(frustum){
   draw.end=span?span.from+span.count:g.index.count
   if(!this.matrixWorld.equals(identity))return frustum.intersectsObject(this)
   if(!frustum.intersectsBox(whole))return false
+  if(!depth&&screen.eye&&outsideMaterial(this,frustum,whole))return false
   let i=Math.floor(draw.start/step),j=Math.ceil(draw.end/step)-1
   while(i<=j&&!touches(frustum,list,i))i++
   if(i>j)return false
@@ -112,6 +114,29 @@ function clipped(frustum){
 // testing horizontal distance alone is conservative. Never apply this to
 // shadow maps, override materials or local-space meshes.
 const limits=new WeakMap(),groundEdges=new WeakMap(),skylines=new WeakMap()
+// Skip the whole batch before Three sorts it or uploads its buffers.
+// The per-strip pass below still clips partially visible batches. Tiny
+// batches keep their original sphere test and need no strip buffers.
+function outsideMaterial(mesh,frustum,box){
+  const material=mesh.material
+  const plane=groundEdges.get(material)?.value
+  const limit=plane?.w??limits.get(material)?.value?.y
+  if(!(limit>0)||material.wireframe)return false
+  const m=screen.eye.matrixWorld.elements
+  const x=plane?.x??m[12],z=plane?.y??m[14]
+  if(box){
+    const dx=Math.max(0,box.min.x-x,x-box.max.x),dz=Math.max(0,box.min.z-z,z-box.max.z)
+    if(dx*dx+dz*dz<=(limit+5)**2)return false
+  }else{
+    const s=mesh.geometry.boundingSphere
+    if(!s||(s.center.x-x)**2+(s.center.z-z)**2<=(limit+s.radius+5)**2)return false
+  }
+  return streetView(frustum)
+}
+function smallBatch(frustum){
+  return frustum.intersectsObject(this)&&(!screen.eye||depthViews.has(frustum)||
+    !this.matrixWorld.equals(identity)||!outsideMaterial(this,frustum))
+}
 // The inner part of the distant skyline is already fully discarded by
 // its coverage shader. Account for the maximum possible terrain rise,
 // *including* the camera's local tangent, before omitting any triangles.
@@ -178,7 +203,7 @@ function direct(renderer,scene,camera,geometry,material){
       z=camera.matrixWorld.elements[14]
     }
   }
-  const masks=screen.eye===camera&&data.vertical?screen:null
+  const masks=screen.eye===camera&&screen.cones.length&&data.vertical?screen:null
   select(this.geometry,data,start,end,view,false,x,z,r2,inner,masks)
 }
 function depth(){
@@ -276,13 +301,20 @@ function select(g,data,start,end,view,depth,x,z,r2,inner=0,masks=null){
   g.setDrawRange(end-data.count,data.count)
 }
 
-const opaque=new Set(['district','details','plain','brick','panel','brickwork','retail','workshop','cottage','ornament','factory','skyline'])
+// These batches can be hidden behind a solid wall. Only district wall
+// panels contribute occluders. Wind motion is included in the bounds.
+const screened=new Set(['district','details','plain','brick','panel','brickwork','retail','workshop','cottage','ornament','factory','skyline',
+  'leaves','spruce','shrubs','paving','tar','sand'])
 export function clipStatic(mesh,margin=.05,horizontalMargin=margin,kind){
   if(!mesh||!mesh.isMesh||mesh.isSkinnedMesh||mesh.isInstancedMesh||!mesh.frustumCulled)return mesh
   const g=mesh.geometry
   if(!g.index||g.attributes.position.itemSize!==3||g.attributes.position.isInterleavedBufferAttribute||
-    g.drawRange.start||g.drawRange.count<g.index.count||g.index.count<3*64)return mesh
-  const data=blocks(g,margin,horizontalMargin,opaque.has(kind))
+    g.drawRange.start||g.drawRange.count<g.index.count)return mesh
+  if(g.index.count<3*64){
+    if(kind&&kind!=='skyline'&&!Array.isArray(mesh.material)&&!g.groups.length)mesh.intersectsFrustum=smallBatch
+    return mesh
+  }
+  const data=blocks(g,margin,horizontalMargin,screened.has(kind))
   if(kind==='district')facade(mesh,data,step,touches)
   // Pond borrows horizon geometry directly, bypassing our draw callbacks.
   // Keep the entire GPU index intact for those proxies and material groups.
